@@ -1,0 +1,205 @@
+namespace DiffUtils.Cli;
+
+public enum ArgKind
+{
+    None,
+    Required,
+    Optional,
+}
+
+public sealed class LongOption
+{
+    public string Name = "";
+    public ArgKind Kind;
+    public string Id = "";
+
+    public LongOption(string name, ArgKind kind, string id)
+    {
+        Name = name;
+        Kind = kind;
+        Id = id;
+    }
+}
+
+public sealed class ParsedOption
+{
+    public string Id = "";
+    public string? Value;
+}
+
+public sealed class GetoptResult
+{
+    public List<ParsedOption> Options = new();
+    public List<string> Operands = new();
+    public List<string> OptionTokens = new();
+}
+
+public sealed class GetoptException : Exception
+{
+    public GetoptException(string message) : base(message) { }
+}
+
+/// <summary>
+/// A small GNU getopt_long workalike: option permutation, long-option
+/// abbreviation, and optional arguments attached with '='.
+/// </summary>
+public static class Getopt
+{
+    public static GetoptResult Parse(string[] args, string shortSpec,
+                                     IReadOnlyList<LongOption> longOptions)
+    {
+        var result = new GetoptResult();
+        var shortArgs = ParseShortSpec(shortSpec);
+        bool endOptions = false;
+
+        for (int i = 0; i < args.Length; i++)
+        {
+            string arg = args[i];
+
+            if (endOptions || arg.Length == 0 || arg == "-" || arg[0] != '-')
+            {
+                result.Operands.Add(arg);
+                continue;
+            }
+
+            if (arg == "--")
+            {
+                endOptions = true;
+                result.OptionTokens.Add(arg);
+                continue;
+            }
+
+            if (arg.StartsWith("--", StringComparison.Ordinal))
+            {
+                string body = arg[2..];
+                string name;
+                string? attached = null;
+                int eq = body.IndexOf('=');
+                if (eq >= 0)
+                {
+                    name = body[..eq];
+                    attached = body[(eq + 1)..];
+                }
+                else
+                    name = body;
+
+                LongOption? match = ResolveLong(name, longOptions);
+                if (match == null)
+                    throw new GetoptException($"unknown option -- {name}");
+
+                string? value = null;
+                result.OptionTokens.Add(arg);
+                switch (match.Kind)
+                {
+                    case ArgKind.None:
+                        if (attached != null)
+                            throw new GetoptException(
+                                $"option '--{match.Name}' doesn't allow an argument");
+                        break;
+
+                    case ArgKind.Optional:
+                        value = attached;
+                        break;
+
+                    case ArgKind.Required:
+                        if (attached != null)
+                            value = attached;
+                        else if (i + 1 < args.Length)
+                        {
+                            value = args[++i];
+                            result.OptionTokens.Add(value);
+                        }
+                        else
+                            throw new GetoptException(
+                                $"option '--{match.Name}' requires an argument");
+                        break;
+                }
+
+                result.Options.Add(new ParsedOption { Id = match.Id, Value = value });
+                continue;
+            }
+
+            // Short option cluster.
+            result.OptionTokens.Add(arg);
+            int pos = 1;
+            while (pos < arg.Length)
+            {
+                char c = arg[pos];
+                if (!shortArgs.TryGetValue(c, out ArgKind kind))
+                    throw new GetoptException($"unknown option -- {c}");
+
+                string? value = null;
+                pos++;
+                if (kind == ArgKind.Required)
+                {
+                    if (pos < arg.Length)
+                    {
+                        value = arg[pos..];
+                        pos = arg.Length;
+                    }
+                    else if (i + 1 < args.Length)
+                    {
+                        value = args[++i];
+                        result.OptionTokens.Add(value);
+                    }
+                    else
+                        throw new GetoptException(
+                            $"option requires an argument -- {c}");
+                }
+                else if (kind == ArgKind.Optional && pos < arg.Length)
+                {
+                    value = arg[pos..];
+                    pos = arg.Length;
+                }
+
+                result.Options.Add(new ParsedOption { Id = c.ToString(), Value = value });
+            }
+        }
+
+        return result;
+    }
+
+    private static LongOption? ResolveLong(string name, IReadOnlyList<LongOption> options)
+    {
+        LongOption? exact = null;
+        var matches = new List<LongOption>();
+        foreach (var option in options)
+        {
+            if (option.Name == name)
+            {
+                exact = option;
+                break;
+            }
+            if (option.Name.StartsWith(name, StringComparison.Ordinal))
+                matches.Add(option);
+        }
+
+        if (exact != null) return exact;
+        if (matches.Count == 1) return matches[0];
+        if (matches.Count > 1)
+            throw new GetoptException($"ambiguous option -- {name}");
+        return null;
+    }
+
+    private static Dictionary<char, ArgKind> ParseShortSpec(string spec)
+    {
+        var result = new Dictionary<char, ArgKind>();
+        for (int i = 0; i < spec.Length; i++)
+        {
+            char c = spec[i];
+            ArgKind kind = ArgKind.None;
+            if (i + 1 < spec.Length && spec[i + 1] == ':')
+            {
+                kind = ArgKind.Required;
+                i++;
+                if (i + 1 < spec.Length && spec[i + 1] == ':')
+                {
+                    kind = ArgKind.Optional;
+                    i++;
+                }
+            }
+            result[c] = kind;
+        }
+        return result;
+    }
+}

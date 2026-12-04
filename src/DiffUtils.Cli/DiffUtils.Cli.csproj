@@ -1,0 +1,26 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net9.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <RootNamespace>DiffUtils.Cli</RootNamespace>
+    <AssemblyName>diffutils</AssemblyName>
+    <InvariantGlobalization>false</InvariantGlobalization>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\DiffUtils.Core\DiffUtils.Core.csproj" />
+  </ItemGroup>
+
+  <!-- The single binary dispatches on its own file name, so ship one apphost
+       per GNU tool next to it. -->
+  <Target Name="CreateToolShims" AfterTargets="Build">
+    <ItemGroup>
+      <_ShimName Include="diff;cmp;diff3;sdiff" />
+    </ItemGroup>
+    <Copy SourceFiles="@(_ShimName->'$(TargetDir)$(AssemblyName)$(_NativeExecutableExtension)')"
+          DestinationFiles="@(_ShimName->'$(OutDir)%(Identity)$(_NativeExecutableExtension)')"
+          SkipUnchangedFiles="true" />
+  </Target>
+</Project>

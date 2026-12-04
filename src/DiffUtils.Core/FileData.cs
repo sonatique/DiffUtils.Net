@@ -1,0 +1,97 @@
+namespace DiffUtils;
+
+public enum FileKind
+{
+    Nonexistent,
+    Regular,
+    Directory,
+    Stdin,
+    Symlink,
+    CharacterSpecial,
+    BlockSpecial,
+    Fifo,
+    Socket,
+    Other,
+}
+
+/// <summary>
+/// One input file, mirroring GNU diff's struct file_data.
+/// All line numbers are internal: they count from zero at the first line
+/// after the common prefix.
+/// </summary>
+public sealed class FileData
+{
+    public string Name = "";
+    public FileKind Kind = FileKind.Nonexistent;
+    public bool IsStdin => Kind == FileKind.Stdin;
+    public bool IsDirectory => Kind == FileKind.Directory;
+    public bool IsSymlink => Kind == FileKind.Symlink;
+    public bool Exists => Kind != FileKind.Nonexistent;
+    /// <summary>
+    /// The path itself does not exist; Kind and Size were inherited from the
+    /// other side by -N/-P (GNU copies filetype and st_mode).
+    /// </summary>
+    public bool NonexistentOriginal;
+
+    public long Size = -1;
+    public DateTime LastWriteUtc = DateTime.UnixEpoch;
+    public string? LinkTarget;
+    public string FullPath = "";
+    public bool HadError;
+    public string? ErrorMessage;
+    public int Desc = -1; // -1 nonexistent, 0 stdin, >=1 unique open handle
+    public bool Loaded;
+
+    /// <summary>Prepared text: original bytes plus an appended newline if needed.</summary>
+    public byte[] Buffer = Array.Empty<byte>();
+    public int Buffered;
+    public bool MissingNewline;
+
+    /// <summary>Offsets of line starts.  Indexed by internal line number minus LinbufBase.</summary>
+    public int[] Linbuf = Array.Empty<int>();
+    public int LinbufBase;
+
+    public int PrefixLines;
+    public int BufferedLines;
+    public int ValidLines;
+    public int PrefixEnd;
+    public int SuffixBegin;
+
+    public int[] Equivs = Array.Empty<int>();
+    public int[] Undiscarded = Array.Empty<int>();
+    public int[] RealIndexes = Array.Empty<int>();
+    public int NondiscardedLines;
+    public int EquivMax;
+
+    /// <summary>changed[-1 .. BufferedLines], stored at index +1.</summary>
+    public bool[] ChangedStorage = Array.Empty<bool>();
+
+    public bool GetChanged(long i) => ChangedStorage[(int)i + 1];
+    public void SetChanged(long i, bool value) => ChangedStorage[(int)i + 1] = value;
+
+    public int LineStart(long i) => Linbuf[(int)(i - LinbufBase)];
+    public int LineLimit(long i) => Linbuf[(int)(i + 1 - LinbufBase)];
+
+    public ReadOnlySpan<byte> LineSpan(long i)
+    {
+        int a = LineStart(i);
+        int b = LineLimit(i);
+        return new ReadOnlySpan<byte>(Buffer, a, b - a);
+    }
+
+    public long TranslateLineNumber(long i) => i + PrefixLines + 1;
+
+    public void TranslateRange(long a, long b, out long ta, out long tb)
+    {
+        ta = TranslateLineNumber(a - 1) + 1;
+        tb = TranslateLineNumber(b + 1) - 1;
+    }
+
+    /// <summary>Number of lines in the whole prepared buffer.</summary>
+    public int TotalLines => Linbuf.Length - 1;
+
+    public void AllocateChanged()
+    {
+        ChangedStorage = new bool[BufferedLines + 2];
+    }
+}
