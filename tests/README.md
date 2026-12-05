@@ -43,7 +43,12 @@ dotnet run --project tests\DiffUtils.Conformance -c Release
 ```
 
 The harness needs the same two environment variables. It runs 369 cases with
-per-case locales and reports stdout, stderr and exit-code differences.
+per-case locales and reports stdout, stderr and exit-code differences. It
+fails when no case runs, for example when the oracle directory is wrong.
+
+On Linux, point `DIFFUTILS_ORACLE` at the `bin` directory of a GNU diffutils
+3.12 build (`./configure --prefix=...; make install`), as CI does.
+Distribution packages are often an older release whose messages differ.
 
 ## Performance
 

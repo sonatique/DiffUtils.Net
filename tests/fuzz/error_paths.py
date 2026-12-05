@@ -1,6 +1,5 @@
 import os, subprocess, tempfile, shutil, sys
 import common
-GNU_DIR = common.ORACLE
 OURS = os.environ.get("DIFFUTILS_OURS", common.OURS)
 base_env = dict(os.environ); base_env["TZ"] = "UTC"
 base_env["PATH"] = str(common.ORACLE) + os.pathsep + base_env.get("PATH","")
@@ -23,7 +22,7 @@ def check(tool, args, stdin_data=b"", use_o=False):
     global fails, cases
     env = dict(base_env); env["LC_ALL"] = "C"; env["LANG"] = "C"
     if use_o and os.path.exists(out): os.remove(out)
-    g = subprocess.run([os.path.join(GNU_DIR, tool+".exe")]+args, input=stdin_data,
+    g = subprocess.run([common.oracle(tool)]+args, input=stdin_data,
                        capture_output=True, env=env, cwd=t, timeout=20)
     gfile = open(out,"rb").read() if (use_o and os.path.exists(out)) else b""
     if use_o and os.path.exists(out): os.remove(out)

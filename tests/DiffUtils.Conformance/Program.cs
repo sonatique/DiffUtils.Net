@@ -13,6 +13,11 @@ public static class Program
     private static string _ours = "";
     private static int _passed, _failed, _skipped;
 
+    // Inputs get one whole-second modification time, because the port reads
+    // times at 100 ns precision and -u/-c headers would otherwise differ on
+    // file systems with nanosecond times.
+    private static readonly DateTime InputTime = new(2024, 1, 2, 3, 4, 5, DateTimeKind.Utc);
+
     private sealed record TestSpec(
         string Name,
         string Program,
@@ -75,6 +80,11 @@ public static class Program
         }
 
         Console.WriteLine($"{_passed} passed, {_failed} failed, {_skipped} skipped");
+        if (_passed + _failed == 0)
+        {
+            Console.Error.WriteLine("no case ran: check the oracle directory");
+            return 1;
+        }
         return _failed == 0 ? 0 : 1;
     }
 
@@ -84,7 +94,7 @@ public static class Program
         for (int i = 0; i < 8 && dir != null; i++)
         {
             string candidate = Path.Combine(
-                dir, "src", "DiffUtils.Cli", "bin", "Debug", "net9.0", "diffutils.exe");
+                dir, "src", "DiffUtils.Cli", "bin", "Debug", "net9.0", Exe("diffutils"));
             if (File.Exists(candidate))
                 return candidate;
             dir = Path.GetDirectoryName(dir.TrimEnd(Path.DirectorySeparatorChar));
@@ -92,7 +102,42 @@ public static class Program
 
         return Path.Combine(
             AppContext.BaseDirectory, "..", "..", "..", "..", "..",
-            "src", "DiffUtils.Cli", "bin", "Debug", "net9.0", "diffutils.exe");
+            "src", "DiffUtils.Cli", "bin", "Debug", "net9.0", Exe("diffutils"));
+    }
+
+    private static string Exe(string name)
+        => OperatingSystem.IsWindows() ? name + ".exe" : name;
+
+    private static string? FindProgram(string name)
+    {
+        string? path = Environment.GetEnvironmentVariable("PATH");
+        IEnumerable<string> dirs = new[] { _oracleDir }
+            .Concat(path?.Split(Path.PathSeparator) ?? Array.Empty<string>());
+        foreach (string dir in dirs)
+        {
+            if (dir.Length == 0)
+                continue;
+            string candidate = Path.Combine(dir, Exe(name));
+            if (File.Exists(candidate))
+                return candidate;
+        }
+        return null;
+    }
+
+    private static void StampInputs(string root)
+    {
+        foreach (string path in Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories))
+        {
+            try
+            {
+                if (File.GetLastWriteTimeUtc(path) != InputTime)
+                    File.SetLastWriteTimeUtc(path, InputTime);
+            }
+            catch (IOException)
+            {
+                // Dangling links have no time to set.
+            }
+        }
     }
 
     private static void WriteCorpus(string root)
@@ -233,8 +278,7 @@ public static class Program
         string uManyB = Path.Combine(root, "u-many-b.txt");
         string uDir1 = Path.Combine(root, "udir1");
         string uDir2 = Path.Combine(root, "udir2");
-        string? noPr = File.Exists(Path.Combine(_oracleDir, "pr.exe"))
-            ? null : "oracle pr not found";
+        string? noPr = FindProgram("pr") != null ? null : "pr not found";
         const string Utf8 = "C.UTF-8";
         string c1 = Path.Combine(root, "c1.txt");
         string c2 = Path.Combine(root, "c2.txt");
@@ -684,7 +728,7 @@ public static class Program
             return;
         }
 
-        string oracleExe = Path.Combine(_oracleDir, spec.Program + ".exe");
+        string oracleExe = Path.Combine(_oracleDir, Exe(spec.Program));
         if (!File.Exists(oracleExe))
         {
             Console.WriteLine($"SKIP {spec.Name}: oracle program not found");
@@ -696,6 +740,7 @@ public static class Program
         string gnuOut = Path.Combine(root, "out-gnu-" + suffix);
         string ourOut = Path.Combine(root, "out-our-" + suffix);
 
+        StampInputs(root);
         string[] gnuArgs = spec.Args.Select(a => a == "@OUT@" ? gnuOut : a).ToArray();
         string[] ourArgs = spec.Args.Select(a => a == "@OUT@" ? ourOut : a).ToArray();
 
@@ -782,6 +827,7 @@ public static class Program
     private static byte[] Normalize(byte[] data, string program, string[] args)
     {
         string text = Encoding.Latin1.GetString(data);
+        text = text.Replace(Path.Combine(_oracleDir, Exe(program)), program, StringComparison.Ordinal);
         text = text.Replace("/usr/bin/" + program, program, StringComparison.Ordinal);
         text = text.Replace(program + ".exe", program, StringComparison.Ordinal);
         text = text.Replace("diffutils.exe", "diffutils", StringComparison.Ordinal);
@@ -859,7 +905,8 @@ public static class Program
         psi.Environment["LC_ALL"] = locale ?? "C";
         psi.Environment["LANG"] = locale ?? "C";
         psi.Environment["TZ"] = "UTC";
-        psi.Environment["PATH"] = _oracleDir + ";" + Environment.GetEnvironmentVariable("PATH");
+        psi.Environment["PATH"] = _oracleDir + Path.PathSeparator
+                                  + Environment.GetEnvironmentVariable("PATH");
 
         using var process = Process.Start(psi)
             ?? throw new InvalidOperationException($"could not start {exe}");

@@ -32,7 +32,10 @@ jobs:
         run: python tests\fuzz\run_all.py
 
   linux:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    env:
+      DIFFUTILS_ORACLE: ${{ github.workspace }}/gnu/bin
+      DIFFUTILS_OURS: ${{ github.workspace }}/src/DiffUtils.Cli/bin/Release/net9.0/diffutils
     steps:
       - uses: actions/checkout@v4
 
@@ -42,6 +45,20 @@ jobs:
 
       - name: Build
         run: dotnet build DiffUtils.slnx -c Release
+
+      - name: Build GNU diffutils 3.12 oracle
+        run: |
+          curl -fsSL https://ftp.gnu.org/gnu/diffutils/diffutils-3.12.tar.xz | tar -xJ -C "$RUNNER_TEMP"
+          cd "$RUNNER_TEMP/diffutils-3.12"
+          ./configure --prefix="$GITHUB_WORKSPACE/gnu" --quiet
+          make -j"$(nproc)" --silent
+          make install --silent
+
+      - name: Oracle version
+        run: '"$DIFFUTILS_ORACLE/diff" --version | head -n 1'
+
+      - name: Conformance
+        run: dotnet run --project tests/DiffUtils.Conformance -c Release
 
       - name: Smoke test
         run: |
