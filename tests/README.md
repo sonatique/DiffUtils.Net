@@ -25,6 +25,7 @@ Individual scripts:
 | `diff_fuzz.py` | random files and diff options |
 | `dir_fuzz.py` | directory recursion, excludes, start files |
 | `utf8_fuzz.py` | UTF-8 text, widths, quoting, classes |
+| `multibyte_fuzz.py` | EUC-JP, CP932, GB2312, GBK, GB18030, EUC-KR, Big5 |
 | `cmp_fuzz.py` | cmp content and exit codes |
 | `cmp_numbers_fuzz.py` | cmp `-i`/`-n` number grammar |
 | `diff3_fuzz.py` | diff3 formats and merges |

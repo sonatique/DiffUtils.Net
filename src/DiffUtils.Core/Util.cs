@@ -59,9 +59,9 @@ public static class Quote
     /// </summary>
     private static (int Len, bool Print, int Ch) High(byte[] b, int i)
     {
-        if (DiffUtils.Locale.Utf8)
+        if (DiffUtils.Locale.IsUnicodeText)
         {
-            Mcel g = Unicode.Scan(b, i, b.Length);
+            Mcel g = DiffUtils.Locale.ScanEncoded(b, i, b.Length);
             return (g.Len, !g.IsError && Unicode.IsPrint(g.Ch), g.Ch);
         }
         if (DiffUtils.Locale.HasSbcs)

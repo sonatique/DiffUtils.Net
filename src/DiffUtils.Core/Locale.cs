@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using System.Text;
 
 namespace DiffUtils;
@@ -21,6 +21,16 @@ public static class Locale
         Lower = BuildLower();
     }
 
+    // Register the code-page provider before any field probes an encoding.
+    // Static field initializers run before the static constructor body.
+    private static readonly bool CodePagesRegistered = RegisterCodePages();
+
+    private static bool RegisterCodePages()
+    {
+        Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+        return true;
+    }
+
     /// <summary>Effective LC_CTYPE value (LC_ALL, LC_CTYPE, LANG, then C).</summary>
     public static readonly string Ctype = Resolve("LC_CTYPE");
 
@@ -29,6 +39,29 @@ public static class Locale
 
     /// <summary>True when LC_CTYPE selects UTF-8.</summary>
     public static readonly bool Utf8 = IsUtf8Name(Ctype);
+
+    public static readonly Encoding? Multibyte = DetectMultibyte(Ctype);
+
+    /// <summary>Strict variant used to detect invalid input sequences.</summary>
+    private static readonly Encoding? MultibyteStrict = CreateStrict(Multibyte);
+
+    private static Encoding? CreateStrict(Encoding? encoding)
+    {
+        if (encoding == null)
+            return null;
+        try
+        {
+            return Encoding.GetEncoding(encoding.CodePage,
+                EncoderFallback.ExceptionFallback,
+                DecoderFallback.ExceptionFallback);
+        }
+        catch (ArgumentException)
+        {
+            return null;
+        }
+    }
+
+    public static bool IsUnicodeText => Utf8 || Multibyte != null;
 
     /// <summary>Canonical single-byte charmap name, or null for C/UTF-8.</summary>
     public static readonly string? SbcsName = DetectSbcsName(Ctype);
@@ -224,6 +257,23 @@ public static class Locale
         }
     }
 
+    private static Encoding? DetectMultibyte(string locale)
+    {
+        if (IsUtf8Name(locale) || DetectAscii(locale))
+            return null;
+        string cs = CodesetName(locale);
+        if (!IsMultibyteName(cs))
+            return null;
+        try
+        {
+            return Encoding.GetEncoding(NormalizeEncodingName(cs));
+        }
+        catch (ArgumentException)
+        {
+            return null;
+        }
+    }
+
     private static Encoding? DetectSbcsEncoding(string? name)
     {
         if (name == null || LocaleSbcs.Get(name) != null)
@@ -258,6 +308,9 @@ public static class Locale
             return "windows-" + cp;
         if (name.Equals("TIS-620", StringComparison.OrdinalIgnoreCase))
             return "windows-874";
+        if (name.Equals("SJIS", StringComparison.OrdinalIgnoreCase)
+            || name.Equals("CP932", StringComparison.OrdinalIgnoreCase))
+            return "shift_jis";
         return name;
     }
 
@@ -269,7 +322,8 @@ public static class Locale
         || name.Equals("GB18030", StringComparison.OrdinalIgnoreCase)
         || name.Equals("BIG5", StringComparison.OrdinalIgnoreCase)
         || name.Equals("SHIFT_JIS", StringComparison.OrdinalIgnoreCase)
-        || name.Equals("SJIS", StringComparison.OrdinalIgnoreCase);
+        || name.Equals("SJIS", StringComparison.OrdinalIgnoreCase)
+        || name.Equals("CP932", StringComparison.OrdinalIgnoreCase);
 
     private static bool IsSingleByteEncoding(Encoding enc)
     {
@@ -443,6 +497,8 @@ public static class Locale
     /// <summary>Encode text in the LC_CTYPE codeset (UTF-8 for C).</summary>
     public static byte[] Encode(string s)
     {
+        if (Multibyte != null)
+            return Multibyte.GetBytes(s);
         if (SbcsData == null && SbcsEncoding == null)
             return Encoding.UTF8.GetBytes(s);
 
@@ -461,11 +517,12 @@ public static class Locale
     /// The byte-level rendering of a pattern for the regex engine. For a
     /// single-byte locale the pattern is encoded in the charmap and then
     /// treated as one Latin-1 character per byte, matching the same view of
-    /// the input line.
+    /// the input line. Multibyte and UTF-8 patterns stay as Unicode text and
+    /// the input line is decoded the same way.
     /// </summary>
     public static string PatternText(string s)
     {
-        if (Utf8)
+        if (Utf8 || Multibyte != null)
             return s;
         byte[] bytes = HasSbcs ? Encode(s) : Encoding.UTF8.GetBytes(s);
         return Encoding.Latin1.GetString(bytes);
@@ -474,16 +531,51 @@ public static class Locale
     /// <summary>Decode a line for regex matching.</summary>
     public static string DecodeLine(ReadOnlySpan<byte> line)
     {
+        if (Multibyte != null)
+            return Multibyte.GetString(line);
         if (Utf8)
             return Encoding.UTF8.GetString(line);
         return Encoding.Latin1.GetString(line);
     }
+
+    public static Mcel ScanEncoded(ReadOnlySpan<byte> data, int pos)
+    {
+        if (Utf8)
+            return Unicode.Scan(data, pos);
+        if (Multibyte == null || pos >= data.Length)
+            return new Mcel(data.Length == 0 ? '\n' : data[pos], 0, 1);
+
+        // The shortest valid prefix is exactly one character: lead bytes of
+        // these encodings are not valid on their own.
+        for (int len = 1; len <= 4 && pos + len <= data.Length; len++)
+        {
+            try
+            {
+                string s = (MultibyteStrict ?? Multibyte).GetString(data.Slice(pos, len));
+                if (s.Length == 0)
+                    continue;
+                int ch = s.Length >= 2
+                    ? char.ConvertToUtf32(s[0], s[1])
+                    : s[0];
+                return new Mcel(ch, 0, len);
+            }
+            catch (DecoderFallbackException)
+            {
+            }
+        }
+        return new Mcel(0, data[pos], 1);
+    }
+
+    public static Mcel ScanEncoded(byte[] data, int pos, int limit)
+        => ScanEncoded(data.AsSpan(0, limit), pos);
 
     /// <summary>Encoding used for console text output.</summary>
     public static Encoding TextEncoding
     {
         get
         {
+            if (Multibyte != null)
+                return Multibyte;
             if (SbcsEncoding != null)
                 return SbcsEncoding;
             if (SbcsName != null)

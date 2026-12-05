@@ -224,10 +224,10 @@ public static class SdiffOutput
 
                 default:
                     {
-                        if (Locale.Utf8 && c >= 0x80)
+                        if (Locale.IsUnicodeText && c >= 0x80)
                         {
                             int byteStart = p - 1;
-                            Mcel g = Unicode.Scan(file.Buffer, byteStart, limit);
+                            Mcel g = Locale.ScanEncoded(file.Buffer, byteStart, limit);
                             int width = g.Err != 0 ? 1 : Unicode.Width(g.Ch);
                             if (0 < width)
                                 inPosition += width;

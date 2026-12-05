@@ -71,12 +71,12 @@ public static class Paginator
                         width++;
                     continue;
                 }
-                if (!Locale.Utf8)
+                if (!Locale.IsUnicodeText)
                 {
                     width++;
                     continue;
                 }
-                Mcel g = Unicode.Scan(text, i, text.Length);
+                Mcel g = Locale.ScanEncoded(text, i, text.Length);
                 if (g.IsError)
                     width++;
                 else if (Unicode.IsPrint(g.Ch))

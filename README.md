@@ -128,8 +128,10 @@ benchmarks live under `tests/fuzz` and `tests/perf`; see `tests/README.md`.
 - Path names whose final component ends in a dot or space, and `.`/`..`
   components after a regular file, follow the host platform's path rules
   rather than MSYS's POSIX layer.
-- Non-UTF-8 multibyte locales (EUC-JP, GB18030, Big5, EUC-KR) currently fall
-  back to C behavior for character-class and case options.
+- Non-UTF-8 multibyte locales are supported for EUC-JP, CP932/Shift_JIS,
+  GB2312, GBK, GB18030, EUC-KR and Big5. Invalid byte sequences are treated
+  as one undecodable unit for display and hashing; GNU's exact behavior for
+  malformed input can differ.
 
 ## License
 

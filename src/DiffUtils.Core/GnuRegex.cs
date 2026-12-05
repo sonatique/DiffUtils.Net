@@ -1,4 +1,4 @@
-using System.Text;
+﻿using System.Text;
 using System.Text.RegularExpressions;
 
 namespace DiffUtils;
@@ -29,7 +29,9 @@ public sealed class GnuRegex
     public bool IsMatch(ReadOnlySpan<byte> line)
     {
         if (_regex is null) return false;
-        if (!Locale.Utf8)
+        if (Locale.Multibyte != null)
+            return _regex.IsMatch(Locale.DecodeLine(line));
+        if (!Locale.IsUnicodeText)
             return _regex.IsMatch(Locale.DecodeLine(line));
 
         string s;
@@ -336,7 +338,7 @@ public sealed class GnuRegex
                     break;
 
                 default:
-                    if (c == '.' && Locale.Utf8)
+                    if (c == '.' && Locale.IsUnicodeText)
                     {
                         // One Unicode scalar rather than one UTF-16 unit.
                         // U+FFFF marks an undecodable byte and never matches.
@@ -518,7 +520,7 @@ public sealed class GnuRegex
         string? local = Locale.ClassContent("alnum");
         if (local != null)
             return local + "_";
-        return Locale.Utf8 ? "\\p{L}\\p{N}_" : "A-Za-z0-9_";
+        return Locale.IsUnicodeText ? "\\p{L}\\p{N}_" : "A-Za-z0-9_";
     }
 
     private static string SpaceClass()
@@ -526,7 +528,7 @@ public sealed class GnuRegex
         string? local = Locale.ClassContent("space");
         if (local != null)
             return local;
-        return Locale.Utf8
+        return Locale.IsUnicodeText
             ? "\\x09\\x0b\\x0c\\x0d\\x20\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000"
             : " \\t\\n\\r\\f\\v";
     }
@@ -538,26 +540,26 @@ public sealed class GnuRegex
             return local;
         return name switch
         {
-            "alpha" => Locale.Utf8 ? "\\p{L}" : "A-Za-z",
+            "alpha" => Locale.IsUnicodeText ? "\\p{L}" : "A-Za-z",
             "digit" => "0-9",
-            "alnum" => Locale.Utf8 ? "\\p{L}\\p{N}" : "A-Za-z0-9",
-            "upper" => Locale.Utf8 ? "\\p{Lu}" : "A-Z",
-            "lower" => Locale.Utf8 ? "\\p{Ll}" : "a-z",
-            "space" => Locale.Utf8
+            "alnum" => Locale.IsUnicodeText ? "\\p{L}\\p{N}" : "A-Za-z0-9",
+            "upper" => Locale.IsUnicodeText ? "\\p{Lu}" : "A-Z",
+            "lower" => Locale.IsUnicodeText ? "\\p{Ll}" : "a-z",
+            "space" => Locale.IsUnicodeText
                 ? "\\x09\\x0b\\x0c\\x0d\\x20\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000"
                 : " \\t\\n\\r\\f\\v",
-            "blank" => Locale.Utf8
+            "blank" => Locale.IsUnicodeText
                 ? "\\x09\\x20\\u00a0\\u1680\\u2000-\\u200a\\u202f\\u205f\\u3000"
                 : " \\t",
-            "punct" => Locale.Utf8
+            "punct" => Locale.IsUnicodeText
                 ? "\\p{P}\\p{S}"
                 : "!-/:-@\\[-`{-~",
             "xdigit" => "0-9A-Fa-f",
             "cntrl" => "\\p{Cc}",
-            "print" => Locale.Utf8
+            "print" => Locale.IsUnicodeText
                 ? "\\p{L}\\p{M}\\p{N}\\p{P}\\p{S}\\p{Zs}"
                 : "\\x20-\\x7e",
-            "graph" => Locale.Utf8
+            "graph" => Locale.IsUnicodeText
                 ? "\\p{L}\\p{M}\\p{N}\\p{P}\\p{S}"
                 : "\\x21-\\x7e",
             _ => Regex.Escape(name),

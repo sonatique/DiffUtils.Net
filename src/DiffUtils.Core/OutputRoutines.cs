@@ -217,9 +217,9 @@ public static class OutputRoutines
                     break;
 
                 default:
-                    if (Locale.Utf8 && c >= 0x80)
+                    if (Locale.IsUnicodeText && c >= 0x80)
                     {
-                        Mcel g = Unicode.Scan(buffer, t, limit);
+                        Mcel g = Locale.ScanEncoded(buffer, t, limit);
                         column += g.Err != 0 ? 1 : Unicode.OutputWidth(g.Ch);
                         tab += column / tabSize;
                         column %= tabSize;
