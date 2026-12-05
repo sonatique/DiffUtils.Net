@@ -1,4 +1,5 @@
-﻿using System.Text;
+﻿using System.Collections.Concurrent;
+using System.Text;
 using System.Text.RegularExpressions;
 
 namespace DiffUtils;
@@ -241,42 +242,42 @@ public sealed class GnuRegex
                                 backtracking = true;
                                 break;
                             case '<':
-                                sb.Append($"(?<![{WordClass()}])(?=[{WordClass()}])");
+                                sb.Append($"(?<!{Word()})(?={Word()})");
                                 canRepeat = false;
                                 backtracking = true;
                                 lastWasStar = false;
                                 break;
                             case '>':
-                                sb.Append($"(?<=[{WordClass()}])(?![{WordClass()}])");
+                                sb.Append($"(?<={Word()})(?!{Word()})");
                                 canRepeat = false;
                                 backtracking = true;
                                 lastWasStar = false;
                                 break;
                             case 'b':
-                                sb.Append($"(?:(?<=[{WordClass()}])(?![{WordClass()}])"
-                                          + $"|(?<![{WordClass()}])(?=[{WordClass()}]))");
+                                sb.Append($"(?:(?<={Word()})(?!{Word()})"
+                                          + $"|(?<!{Word()})(?={Word()}))");
                                 canRepeat = false;
                                 backtracking = true;
                                 lastWasStar = false;
                                 break;
                             case 'B':
-                                sb.Append($"(?:(?<=[{WordClass()}])(?=[{WordClass()}])"
-                                          + $"|(?<![{WordClass()}])(?![{WordClass()}]))");
+                                sb.Append($"(?:(?<={Word()})(?={Word()})"
+                                          + $"|{NotMidPair()}(?<!{Word()})(?!{Word()}))");
                                 canRepeat = false;
                                 backtracking = true;
                                 lastWasStar = false;
                                 break;
                             case 'w':
-                                Literal($"[{WordClass()}]");
+                                Literal(Word());
                                 break;
                             case 'W':
-                                Literal($"[^{WordClass()}]");
+                                Literal(NotWord());
                                 break;
                             case 's':
-                                Literal($"[{SpaceClass()}]");
+                                Literal(Space(false));
                                 break;
                             case 'S':
-                                Literal($"[^{SpaceClass()}]");
+                                Literal(Space(true));
                                 break;
                             case '`':
                                 sb.Append(@"\A");
@@ -374,8 +375,15 @@ public sealed class GnuRegex
                     {
                         // One Unicode scalar rather than one UTF-16 unit.
                         // U+FFFF marks an undecodable byte and never matches.
-                        sb.Append("(?:[\uD800-\uDBFF][\uDC00-\uDFFF]|[^\n\uFFFF])");
+                        sb.Append(AstralClasses
+                            ? "(?:[\uD800-\uDBFF][\uDC00-\uDFFF]|[^\n\uFFFF\uDC00-\uDFFF])"
+                            : "(?:[\uD800-\uDBFF][\uDC00-\uDFFF]|[^\n\uFFFF])");
                         canRepeat = true;
+                    }
+                    else if (AstralClasses && char.IsSurrogatePair(p, i))
+                    {
+                        Literal($"(?:{p.AsSpan(i, 2)})");
+                        i++;
                     }
                     else
                     {
@@ -468,6 +476,9 @@ public sealed class GnuRegex
     }
 
     private static int TranslateBracket(string p, int start, StringBuilder sb)
+        => Glibc ? TranslateGlibcBracket(p, start, sb) : TranslateWindowsBracket(p, start, sb);
+
+    private static int TranslateWindowsBracket(string p, int start, StringBuilder sb)
     {
         // Find the closing ']', allowing ']' as the first member and
         // skipping POSIX [::], [..] and [==] groups.
@@ -543,22 +554,352 @@ public sealed class GnuRegex
         return i + 1;
     }
 
-    private static string WordClass()
+    private static GnuRegexException UnmatchedBracket() => new("Unmatched [, [^, [:, [., or [=");
+    private static GnuRegexException InvalidRangeEnd() => new("Invalid range end");
+    private static GnuRegexException InvalidCollation() => new("Invalid collation character");
+
+    private enum ElementKind { Char, Class, Equivalence, Symbol }
+
+    private readonly record struct Element(ElementKind Kind, int Char, string Name);
+
+    // glibc keeps at most 31 bytes of a [:name:], [.name.] or [=name=].
+    private const int BracketNameMax = 32;
+
+    /// <summary>
+    /// Parse a bracket expression one element at a time, as glibc regcomp
+    /// does, so that errors are found in the same order and with the same
+    /// text. Without collation rules (C and C.UTF-8) a range endpoint or
+    /// collating element must be a single byte.
+    /// </summary>
+    private static int TranslateGlibcBracket(string p, int start, StringBuilder sb)
     {
-        string? local = Locale.ClassContent("alnum");
-        if (local != null)
-            return local + "_";
-        return Locale.IsUnicodeText ? "\\p{L}\\p{N}_" : "A-Za-z0-9_";
+        int i = start + 1;
+        bool negated = i < p.Length && p[i] == '^';
+        if (negated) i++;
+        if (i >= p.Length)
+            throw new GnuRegexException("Invalid regular expression");
+
+        var content = new StringBuilder();
+        var astral = new List<(int Lo, int Hi)>();
+        bool first = true;
+        while (true)
+        {
+            Element element = ParseElement(p, ref i, first);
+            first = false;
+
+            Element? end = null;
+            if (element.Kind is not (ElementKind.Class or ElementKind.Equivalence))
+            {
+                if (i >= p.Length)
+                    throw UnmatchedBracket();
+                if (p[i] == '-')
+                {
+                    if (i + 1 >= p.Length)
+                        throw UnmatchedBracket();
+                    if (p[i + 1] != ']')
+                    {
+                        i++;
+                        end = ParseElement(p, ref i, true);
+                    }
+                }
+            }
+
+            if (end is Element last)
+            {
+                if (last.Kind is ElementKind.Class or ElementKind.Equivalence)
+                    throw InvalidRangeEnd();
+                int lo = CollatingValue(element);
+                int hi = CollatingValue(last);
+                if (lo > hi)
+                    throw InvalidRangeEnd();
+                AddRange(content, astral, lo, hi);
+            }
+            else if (element.Kind == ElementKind.Class)
+            {
+                var (units, members) = ClassParts(element.Name);
+                content.Append(units);
+                astral.AddRange(members);
+            }
+            else
+            {
+                int c = element.Kind == ElementKind.Char
+                    ? element.Char
+                    : SingleCollatingChar(element.Name);
+                AddRange(content, astral, c, c);
+            }
+
+            if (i >= p.Length)
+                throw UnmatchedBracket();
+            if (p[i] == ']')
+                break;
+        }
+
+        if (negated)
+            content.Append("\\uffff");
+        sb.Append(Class(content.ToString(), astral, negated));
+        return i + 1;
     }
 
-    private static string SpaceClass()
+    private static Element ParseElement(string p, ref int i, bool acceptHyphen)
     {
-        string? local = Locale.ClassContent("space");
-        if (local != null)
-            return local;
-        return Locale.IsUnicodeText
-            ? "\\x09\\x0b\\x0c\\x0d\\x20\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000"
-            : " \\t\\n\\r\\f\\v";
+        int len = char.IsSurrogatePair(p, i) ? 2 : 1;
+        int c = char.ConvertToUtf32(p.Substring(i, len), 0);
+        if (IsMultibyte(c))
+        {
+            i += len;
+            return new Element(ElementKind.Char, c, "");
+        }
+        if (c == '[' && i + 1 < p.Length && p[i + 1] is '.' or '=' or ':')
+            return ParseBracketName(p, ref i);
+
+        i++;
+        // A '-' that does not start a range may only come last.
+        if (c == '-' && !acceptHyphen && (i >= p.Length || p[i] != ']'))
+            throw InvalidRangeEnd();
+        return new Element(ElementKind.Char, c, "");
+    }
+
+    private static Element ParseBracketName(string p, ref int i)
+    {
+        char delimiter = p[i + 1];
+        i += 2;
+        if (i >= p.Length)
+            throw UnmatchedBracket();
+
+        var name = new StringBuilder();
+        int bytes = 0;
+        while (true)
+        {
+            int len = char.IsSurrogatePair(p, i) ? 2 : 1;
+            string ch = p.Substring(i, len);
+            int size = ByteLength(ch);
+            if (bytes + size > BracketNameMax)
+                throw UnmatchedBracket();
+            i += len;
+            if (i >= p.Length)
+                throw UnmatchedBracket();
+            if (ch[0] == delimiter && p[i] == ']')
+                break;
+            name.Append(ch);
+            bytes += size;
+        }
+        i++;
+
+        ElementKind kind = delimiter switch
+        {
+            ':' => ElementKind.Class,
+            '=' => ElementKind.Equivalence,
+            _ => ElementKind.Symbol,
+        };
+        return new Element(kind, 0, name.ToString());
+    }
+
+    private static bool IsMultibyte(int c) => ByteLength(char.ConvertFromUtf32(c)) > 1;
+
+    // Outside multibyte locales the pattern holds one character per byte.
+    private static int ByteLength(string s)
+        => Locale.IsUnicodeText ? Locale.Encode(s).Length : s.Length;
+
+    private static int CollatingValue(Element element)
+    {
+        if (element.Kind == ElementKind.Symbol)
+            return SingleCollatingChar(element.Name);
+        if (Locale.CollationIsByteOrder && IsMultibyte(element.Char))
+            throw InvalidCollation();
+        return element.Char;
+    }
+
+    /// <summary>
+    /// The character named by [.NAME.] or [=NAME=]. Without collation rules
+    /// glibc accepts a single byte only; elsewhere a single character
+    /// stands for itself.
+    /// </summary>
+    private static int SingleCollatingChar(string name)
+    {
+        if (Locale.CollationIsByteOrder)
+        {
+            if (ByteLength(name) != 1)
+                throw InvalidCollation();
+            return name[0];
+        }
+        if (name.Length == 0 || name.Length != (char.IsSurrogatePair(name, 0) ? 2 : 1))
+            throw InvalidCollation();
+        return char.ConvertToUtf32(name, 0);
+    }
+
+    private static void AddRange(StringBuilder content, List<(int Lo, int Hi)> astral, int lo, int hi)
+    {
+        if (lo < FirstAstral)
+            content.Append(Unit(lo, Math.Min(hi, 0xffff)));
+        if (hi >= FirstAstral)
+            astral.Add((Math.Max(lo, FirstAstral), hi));
+    }
+
+    private static string Unit(int lo, int hi) => lo == hi ? $"\\u{lo:x4}" : $"\\u{lo:x4}-\\u{hi:x4}";
+
+    private static bool Glibc => !OperatingSystem.IsWindows();
+
+    // glibc classifies supplementary characters, which .NET classes never
+    // match as they are surrogate pairs. MSYS has a 16-bit wchar_t and
+    // classifies none of them.
+    private static bool AstralClasses => Glibc && Locale.IsUnicodeText;
+
+    private const int FirstAstral = 0x10000;
+    private const int LastAstral = 0x10ffff;
+
+    private static readonly ConcurrentDictionary<string, (string Units, (int Lo, int Hi)[] Astral)>
+        GlibcClassCache = new();
+
+    private static string Word()
+    {
+        var (units, astral) = ClassParts("alnum");
+        return Class(units + "_", astral, false);
+    }
+
+    private static string NotWord()
+    {
+        var (units, astral) = ClassParts("alnum");
+        return Class(units + "_", astral, true);
+    }
+
+    private static string Space(bool negated)
+    {
+        var (units, astral) = ClassParts("space");
+        return Class(units, astral, negated);
+    }
+
+    private static string NotMidPair()
+        => AstralClasses ? "(?!(?<=[\\ud800-\\udbff])[\\udc00-\\udfff])" : "";
+
+    private static string Class(string content, IEnumerable<(int Lo, int Hi)> members, bool negated)
+    {
+        if (!AstralClasses)
+            return negated ? $"[^{content}]" : $"[{content}]";
+
+        var ranges = Merge(members);
+        string units = negated ? $"[^{content}\\ud800-\\udfff]"
+            : content.Length == 0 ? "" : $"[{content}]";
+        string pairs = SurrogatePairs(negated ? Complement(ranges) : ranges);
+        if (pairs.Length == 0)
+            return units.Length == 0 ? "(?!)" : units;
+        return units.Length == 0 ? $"(?:{pairs})" : $"(?:{units}|{pairs})";
+    }
+
+    private static (string Units, (int Lo, int Hi)[] Astral) ClassParts(string name)
+    {
+        if (AstralClasses)
+            return GlibcClassCache.GetOrAdd(name, GlibcClass);
+        // The glibc C locale has no C1 controls.
+        if (Glibc && name == "cntrl" && Locale.ClassContent(name) == null)
+            return ("\\x00-\\x1f\\x7f", []);
+        return (PosixClass(name), []);
+    }
+
+    private static (string Units, (int Lo, int Hi)[] Astral) GlibcClass(string name)
+    {
+        Range[] table = name switch
+        {
+            "alpha" => GlibcClasses.Alpha,
+            "upper" => GlibcClasses.Upper,
+            "lower" => GlibcClasses.Lower,
+            "digit" => GlibcClasses.Digit,
+            "xdigit" => GlibcClasses.Xdigit,
+            "space" => GlibcClasses.Space,
+            "print" => GlibcClasses.Print,
+            "graph" => GlibcClasses.Graph,
+            "blank" => GlibcClasses.Blank,
+            "cntrl" => GlibcClasses.Cntrl,
+            "punct" => GlibcClasses.Punct,
+            "alnum" => GlibcClasses.Alnum,
+            _ => throw new GnuRegexException("Invalid character class name"),
+        };
+        var units = new StringBuilder();
+        var astral = new List<(int Lo, int Hi)>();
+        foreach (Range r in table)
+            AddRange(units, astral, r.Start, r.End);
+        return (units.ToString(), astral.ToArray());
+    }
+
+    private static List<(int Lo, int Hi)> Merge(IEnumerable<(int Lo, int Hi)> ranges)
+    {
+        var merged = new List<(int Lo, int Hi)>();
+        foreach (var (lo, hi) in ranges.OrderBy(r => r.Lo))
+        {
+            if (merged.Count > 0 && lo <= merged[^1].Hi + 1)
+                merged[^1] = (merged[^1].Lo, Math.Max(merged[^1].Hi, hi));
+            else
+                merged.Add((lo, hi));
+        }
+        return merged;
+    }
+
+    private static List<(int Lo, int Hi)> Complement(List<(int Lo, int Hi)> ranges)
+    {
+        var result = new List<(int Lo, int Hi)>();
+        int next = FirstAstral;
+        foreach (var (lo, hi) in ranges)
+        {
+            if (lo > next)
+                result.Add((next, lo - 1));
+            next = hi + 1;
+        }
+        if (next <= LastAstral)
+            result.Add((next, LastAstral));
+        return result;
+    }
+
+    private static string SurrogatePairs(List<(int Lo, int Hi)> ranges)
+    {
+        var partial = new SortedDictionary<int, List<(int Lo, int Hi)>>();
+        var full = new List<(int Lo, int Hi)>();
+
+        void Add(int high, int lowLo, int lowHi)
+        {
+            if (lowLo == 0xdc00 && lowHi == 0xdfff)
+            {
+                if (full.Count > 0 && full[^1].Hi + 1 == high)
+                    full[^1] = (full[^1].Lo, high);
+                else
+                    full.Add((high, high));
+                return;
+            }
+            if (!partial.TryGetValue(high, out var lows))
+                partial[high] = lows = new List<(int Lo, int Hi)>();
+            lows.Add((lowLo, lowHi));
+        }
+
+        foreach (var (lo, hi) in ranges)
+        {
+            int highLo = 0xd800 + ((lo - FirstAstral) >> 10);
+            int highHi = 0xd800 + ((hi - FirstAstral) >> 10);
+            int lowLo = 0xdc00 + ((lo - FirstAstral) & 0x3ff);
+            int lowHi = 0xdc00 + ((hi - FirstAstral) & 0x3ff);
+            if (highLo == highHi)
+            {
+                Add(highLo, lowLo, lowHi);
+                continue;
+            }
+            Add(highLo, lowLo, 0xdfff);
+            for (int h = highLo + 1; h < highHi; h++)
+                Add(h, 0xdc00, 0xdfff);
+            Add(highHi, 0xdc00, lowHi);
+        }
+
+        var sb = new StringBuilder();
+        foreach (var (lo, hi) in full)
+        {
+            if (sb.Length > 0) sb.Append('|');
+            sb.Append('[').Append(Unit(lo, hi)).Append("][\\udc00-\\udfff]");
+        }
+        foreach (var (high, lows) in partial)
+        {
+            if (sb.Length > 0) sb.Append('|');
+            sb.Append($"\\u{high:x4}[");
+            foreach (var (lo, hi) in lows)
+                sb.Append(Unit(lo, hi));
+            sb.Append(']');
+        }
+        return sb.ToString();
     }
 
     private static string PosixClass(string name)

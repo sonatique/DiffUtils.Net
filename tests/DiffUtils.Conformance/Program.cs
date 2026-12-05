@@ -186,6 +186,12 @@ public static class Program
             "a\u00a0b c\u2003\nx\u2028y\n"));
         WriteBytes(root, "u-space2.txt", Encoding.UTF8.GetBytes(
             "a b c\nx y\n"));
+        WriteBytes(root, "u-alpha1.txt", Encoding.UTF8.GetBytes("keep\n\u0660\u0661\n\u2167\n\u0345\n"));
+        WriteBytes(root, "u-alpha2.txt", Encoding.UTF8.GetBytes("keep\nx1\nx2\nx3\n"));
+        WriteBytes(root, "u-punct1.txt", Encoding.UTF8.GetBytes("keep\n\ue000\u00ad\n"));
+        WriteBytes(root, "u-punct2.txt", Encoding.UTF8.GetBytes("keep\n!\n"));
+        WriteBytes(root, "c1-control1.txt", new byte[] { (byte)'k', (byte)'\n', 0x85, (byte)'\n' });
+        WriteBytes(root, "c1-control2.txt", new byte[] { (byte)'k', (byte)'\n', 0x01, (byte)'\n' });
         WriteBytes(root, "u-invalid1.txt", new byte[] { (byte)'a', 0xff, (byte)'\n' });
         WriteBytes(root, "u-invalid2.txt", new byte[] { (byte)'a', 0xfe, (byte)'\n' });
         WriteBytes(root, "u-nul1.txt", new byte[] { (byte)'a', 0, 0xc3, 0xa9, (byte)'\n' });
@@ -542,6 +548,28 @@ public static class Program
         yield return new("diff invalid regex range", "diff", new[] { "-I", "[z-a]", a, b });
         yield return new("diff invalid regex backref", "diff", new[] { "-I", "\\1", a, b });
         yield return new("diff invalid function regex", "diff", new[] { "-F", "a[", a, b });
+        string? glibcRegex = OperatingSystem.IsWindows() ? "MSYS regex differs from glibc" : null;
+        string uAlpha1 = Path.Combine(root, "u-alpha1.txt");
+        string uAlpha2 = Path.Combine(root, "u-alpha2.txt");
+        string uPunct1 = Path.Combine(root, "u-punct1.txt");
+        string uPunct2 = Path.Combine(root, "u-punct2.txt");
+        yield return new("diff utf8 -I glibc alpha", "diff",
+            new[] { "-I", "[[:alpha:]]", uAlpha1, uAlpha2 }, SkipReason: glibcRegex, Locale: Utf8);
+        yield return new("diff utf8 -I glibc punct", "diff",
+            new[] { "-I", "^[[:punct:]]*$", uPunct1, uPunct2 }, SkipReason: glibcRegex, Locale: Utf8);
+        yield return new("diff -I C locale cntrl", "diff",
+            new[] { "-I", "[[:cntrl:]]", Path.Combine(root, "c1-control1.txt"),
+                    Path.Combine(root, "c1-control2.txt") }, SkipReason: glibcRegex);
+        foreach (string pattern in new[] { "[a", "[[:foo:]", "[a-z-0]", "[a-[:alpha:]]", "[[.ab.]]", "[[=a=]-z]" })
+        {
+            yield return new($"diff invalid regex {pattern}", "diff",
+                new[] { "-I", pattern, a, b }, SkipReason: glibcRegex);
+        }
+        foreach (string pattern in new[] { "[é-ë]", "[a-é]", "[é-ë", "[[.é.]]" })
+        {
+            yield return new($"diff utf8 invalid regex {pattern}", "diff",
+                new[] { "-I", pattern, a, b }, SkipReason: glibcRegex, Locale: Utf8);
+        }
         yield return new("diff same path", "diff", new[] { a, a });
         yield return new("diff help", "diff", new[] { "--help" });
         yield return new("diff version", "diff", new[] { "--version" });
