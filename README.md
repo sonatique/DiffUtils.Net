@@ -1,0 +1,136 @@
+# diffutils.net
+
+A 100% managed C# port of GNU diffutils 3.12: `diff`, `cmp`, `diff3` and
+`sdiff`, targeting the output, diagnostics and exit codes of the reference
+implementation.
+
+The comparison engine is a direct port of GNU diff's algorithm, not a
+line-based wrapper around another library. A conformance harness compares
+stdout, stderr and exit codes against a local GNU diffutils 3.12 oracle.
+
+## Requirements
+
+- .NET 9 SDK
+- For the conformance suite: GNU diffutils 3.12
+  - Default oracle directory: `C:\Program Files\Git\usr\bin`
+  - Override with `DIFFUTILS_ORACLE` (directory) and `DIFFUTILS_OURS`
+    (executable)
+
+## Build and run
+
+```powershell
+dotnet build DiffUtils.slnx -c Release
+```
+
+The build creates one executable plus the four tool shims:
+
+```
+src\DiffUtils.Cli\bin\Release\net9.0\
+    diffutils.exe
+    diff.exe  cmp.exe  diff3.exe  sdiff.exe
+    diffutils.dll  DiffUtils.Core.dll
+```
+
+All five executables are the same apphost; the program name selects the tool.
+`diffutils.exe diff ...` also works.
+
+## Publish
+
+Two publish profiles are included for `win-x64`:
+
+```powershell
+# Framework-dependent, ReadyToRun compiled: fastest startup, small output.
+dotnet publish src\DiffUtils.Cli -c Release -p:PublishProfile=win-x64-r2r
+
+# NativeAOT, self-contained: best medium/large-file time, no runtime install.
+# Requires the C++ build tools for NativeAOT.
+dotnet publish src\DiffUtils.Cli -c Release -p:PublishProfile=win-x64-aot
+```
+
+Output goes to `src\DiffUtils.Cli\bin\publish\<profile>\`, including
+`diff.exe`, `cmp.exe`, `diff3.exe` and `sdiff.exe`.
+
+NativeAOT also lowers the process baseline: a 2000-file directory scan peaks
+at about 23 MB instead of 42 MB for the JIT build, and a 2M-line sparse
+comparison at about 265 MB instead of 284 MB.
+
+## Performance
+
+Measured against GNU diffutils 3.12 on Windows, Release build:
+
+- large sparse comparisons: about 0.8× GNU wall time
+- 2M identical lines: about 0.9×
+- dense unified/normal output: about 0.6–0.7×
+- UTF-8 `-i/-w/-b` on large ASCII text: about 0.8–0.9×
+- small inputs: startup-bound; R2R or AOT bring them to roughly parity
+
+`tests/perf/bench.py` reproduces these comparisons. Peak working set is
+comparable to GNU for large files; the fixed runtime baseline is lower with
+the AOT profile.
+
+For other platforms, use `-r linux-x64` / `-r osx-arm64` and the same
+properties. Globalization is enabled, so non-Windows builds need ICU for
+locale-aware collation and character handling; the NativeAOT profile bundles
+what it needs.
+
+## Using DiffUtils.Core
+
+Reference `DiffUtils.Core.dll` (or the project) and use the convenience API:
+
+```csharp
+using DiffUtils;
+
+// Diff two paths and get the text.
+string patch = DiffEngine.Diff2Files(@"C:\a.txt", @"C:\b.txt");
+
+// Context format, with exit code and stderr.
+string text = DiffEngine.Diff2Files(a, b, OutputStyle.Context,
+                                    out int exitCode, out string errors);
+// exitCode: 0 identical, 1 different, 2 trouble
+
+// Large inputs: stream the diff to a caller-provided stream.
+using var output = File.Create("changes.patch");
+int status = DiffEngine.Diff2Streams(streamA, streamB, output);
+
+// Or compare in-memory buffers by constructing FileData with Loaded = true.
+```
+
+`Diff2Streams` reads both inputs fully (the algorithm needs them) but writes
+the diff incrementally. It leaves the caller's streams open.
+
+The lower-level entry points are `DiffEngine.Diff2Files(Session, FileData,
+FileData, bool)`, `Io.ReadFiles`, `Analyze.Compare`, `Analyze.BuildScript` and
+the `OutputRoutines` printers.
+
+## Tests
+
+```powershell
+dotnet run --project tests\DiffUtils.Conformance -c Debug
+```
+
+The harness runs 369 cases with per-case locales and normalizes the oracle's
+program names. The differential fuzzers, error-path matrices and performance
+benchmarks live under `tests/fuzz` and `tests/perf`; see `tests/README.md`.
+
+## Known limitations
+
+- Non-C `LC_COLLATE` uses the platform collation (NLS on Windows, ICU
+  elsewhere), so exotic ordering and tailorings can differ from a particular
+  libc.
+- The native process cannot resolve MSYS special paths such as `/dev/null` or
+  `/dev/stdin`; Windows device names are likewise outside the POSIX path
+  layer.
+- `diff3`/`sdiff` always use the internal diff; `--diff-program` is accepted
+  but not executed.
+- `cmp` treats a redirected Windows stdin as non-seekable, so overflowed skips
+  on stdin redirected from a regular file report EOVERFLOW where GNU reports
+  EOF.
+- Path names whose final component ends in a dot or space, and `.`/`..`
+  components after a regular file, follow the host platform's path rules
+  rather than MSYS's POSIX layer.
+- Non-UTF-8 multibyte locales (EUC-JP, GB18030, Big5, EUC-KR) currently fall
+  back to C behavior for character-class and case options.
+
+## License
+
+GPLv3 or later. See `LICENSE`.

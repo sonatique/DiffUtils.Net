@@ -1,0 +1,55 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    env:
+      DIFFUTILS_ORACLE: C:\Program Files\Git\usr\bin
+      DIFFUTILS_OURS: ${{ github.workspace }}\src\DiffUtils.Cli\bin\Release\net9.0\diffutils.exe
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 9.0.x
+
+      - name: Build
+        run: dotnet build DiffUtils.slnx -c Release
+
+      - name: Oracle version
+        shell: pwsh
+        run: '& "$env:DIFFUTILS_ORACLE\diff.exe" --version | Select-Object -First 1'
+
+      - name: Conformance
+        run: dotnet run --project tests\DiffUtils.Conformance -c Release
+
+      - name: Differential fuzzers
+        run: python tests\fuzz\run_all.py
+
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 9.0.x
+
+      - name: Build
+        run: dotnet build DiffUtils.slnx -c Release
+
+      - name: Smoke test
+        run: |
+          printf 'one\n' > /tmp/a
+          printf 'two\n' > /tmp/b
+          set +e
+          dotnet src/DiffUtils.Cli/bin/Release/net9.0/diffutils.dll diff -u /tmp/a /tmp/b > /tmp/out
+          code=$?
+          set -e
+          test "$code" -eq 1
+          grep -q '^--- ' /tmp/out

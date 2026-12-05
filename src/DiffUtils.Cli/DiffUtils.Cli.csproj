@@ -15,12 +15,22 @@
 
   <!-- The single binary dispatches on its own file name, so ship one apphost
        per GNU tool next to it. -->
-  <Target Name="CreateToolShims" AfterTargets="Build">
+  <Target Name="CreateToolShims" AfterTargets="Build" Condition="'$(PublishAot)' != 'true'">
     <ItemGroup>
       <_ShimName Include="diff;cmp;diff3;sdiff" />
     </ItemGroup>
     <Copy SourceFiles="@(_ShimName->'$(TargetDir)$(AssemblyName)$(_NativeExecutableExtension)')"
           DestinationFiles="@(_ShimName->'$(OutDir)%(Identity)$(_NativeExecutableExtension)')"
+          SkipUnchangedFiles="true" />
+  </Target>
+
+  <Target Name="CreateToolShimsPublish" AfterTargets="Publish"
+          Condition="Exists('$(PublishDir)$(AssemblyName)$(_NativeExecutableExtension)')">
+    <ItemGroup>
+      <_ShimNamePublish Include="diff;cmp;diff3;sdiff" />
+    </ItemGroup>
+    <Copy SourceFiles="@(_ShimNamePublish->'$(PublishDir)$(AssemblyName)$(_NativeExecutableExtension)')"
+          DestinationFiles="@(_ShimNamePublish->'$(PublishDir)%(Identity)$(_NativeExecutableExtension)')"
           SkipUnchangedFiles="true" />
   </Target>
 </Project>
