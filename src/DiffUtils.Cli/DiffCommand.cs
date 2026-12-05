@@ -245,7 +245,7 @@ public static class DiffCommand
                     case "from-file": SpecifyValue(ref fromFile, value, "--from-file"); break;
                     case "to-file": SpecifyValue(ref toFile, value, "--to-file"); break;
                     case "help":
-                        Console.Out.Write(UsageText(programName));
+                        Console.Out.Write(UsageText(programName).Replace("\r\n", "\n"));
                         return 0;
                     case "horizon-lines":
                         {

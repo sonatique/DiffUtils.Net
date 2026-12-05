@@ -285,12 +285,22 @@ public static class DiffEngine
                 && file.Kind == FileKind.Nonexistent
                 && other.Kind != FileKind.Nonexistent)
             {
-                file.Kind = other.Kind;
+                file.Kind = other.Kind == FileKind.Stdin
+                    ? FileKind.Regular
+                    : other.Kind;
                 file.Size = 0;
                 file.ErrorMessage = null;
                 file.Desc = -1;
             }
         }
+
+        // GNU zeroes the missing side's stat and, when the first side is
+        // the missing one, the context header for both sides uses that
+        // zero timestamp.  stdin keeps its current time.
+        if ((nonexistent0 || f0.NonexistentOriginal)
+            && f1.Kind is not (FileKind.Nonexistent or FileKind.Stdin)
+            && (opt.NewFile || opt.UnidirectionalNewFile))
+            f1.LastWriteUtc = DateTime.UnixEpoch;
 
         int status = Success;
         for (int f = 0; f < 2; f++)
