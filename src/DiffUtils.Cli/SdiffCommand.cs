@@ -48,7 +48,7 @@ public static class SdiffCommand
 
     public static int Run(string programName, string[] args, Stream? stdout, Stream? stderr)
     {
-        Stream outStream = stdout ?? Console.OpenStandardOutput();
+        Stream outStream = stdout ?? StandardOutput.Open();
         Stream errStream = stderr ?? Console.OpenStandardError();
         var outw = new Output(outStream);
         var errw = new Output(errStream);

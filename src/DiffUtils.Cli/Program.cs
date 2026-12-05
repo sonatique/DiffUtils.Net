@@ -52,6 +52,33 @@ public static class Program
             Write(err, $"{program}: {ex.Message}\n");
             return 2;
         }
+        catch (StandardOutputException ex)
+        {
+            Report(program, $"standard output: {ErrorText.Describe(ex)}");
+            return 2;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException
+                                   or OutOfMemoryException)
+        {
+            Report(program, ErrorText.Describe(ex));
+            return 2;
+        }
+        catch (Exception ex)
+        {
+            Report(program, $"internal error: {ex.GetType().Name}: {ex.Message}");
+            return 2;
+        }
+    }
+
+    private static void Report(string program, string message)
+    {
+        try
+        {
+            Write(Console.OpenStandardError(), $"{program}: {message}\n");
+        }
+        catch (IOException)
+        {
+        }
     }
 
     private static string DetectProgram(string[] args, out int start)

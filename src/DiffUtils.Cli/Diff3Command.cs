@@ -202,7 +202,7 @@ public static class Diff3Command
 
         ThreeWayBlock? diff3 = Make3WayDiff(thread0, thread1);
 
-        var output = new Output(stdout ?? Console.OpenStandardOutput());
+        var output = new Output(stdout ?? StandardOutput.Open());
         bool conflicts;
         try
         {

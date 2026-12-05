@@ -386,7 +386,7 @@ public static class DiffCommand
         opt.SwitchString = BuildSwitchString(parsed.OptionTokens);
 
         var session = new Session(opt,
-            new Output(stdout ?? Console.OpenStandardOutput()),
+            new Output(stdout ?? StandardOutput.Open()),
             new Output(stderr ?? Console.OpenStandardError()))
         {
             ProgramName = programName,
