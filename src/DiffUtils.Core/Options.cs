@@ -101,4 +101,45 @@ public sealed class DiffOptions
 
     public List<string> IgnoreRegexps = new();
     public List<string> FunctionRegexps = new();
+
+    /// <summary>
+    /// Derives the settings that depend on the others, as diff does once its
+    /// options are parsed. Call it after setting the options and before
+    /// comparing.
+    /// </summary>
+    public void Complete()
+    {
+        if (Style == OutputStyle.Unspecified)
+            Style = OutputStyle.Normal;
+
+        if (HorizonLines < Context)
+            HorizonLines = Context;
+
+        long t = ExpandTabs ? 1 : Tabsize;
+        long w = Width;
+        long tPlusG = t + 3;
+        long unaligned = (w >> 1) + (tPlusG >> 1) + (w & tPlusG & 1);
+        long off = unaligned - unaligned % t;
+        SdiffHalfWidth = Math.Max(0, Math.Min(off - 3, w - off));
+        SdiffColumn2Offset = SdiffHalfWidth != 0 ? off : w;
+
+        if (Style == OutputStyle.Ifdef)
+        {
+            for (int i = 0; i < 3; i++)
+                LineFormat[i] ??= "%l\n";
+            GroupFormat[1] ??= GroupFormat[3] ?? "%<";
+            GroupFormat[2] ??= GroupFormat[3] ?? "%>";
+            GroupFormat[0] ??= "%=";
+            GroupFormat[3] ??= GroupFormat[1] + GroupFormat[2];
+        }
+
+        NoDiffMeansNoOutput = Style == OutputStyle.Ifdef
+            ? string.IsNullOrEmpty(GroupFormat[0])
+              || (GroupFormat[0] == "%=" && string.IsNullOrEmpty(LineFormat[0]))
+            : Style != OutputStyle.Sdiff || SuppressCommonLines;
+
+        FilesCanBeTreatedAsBinary = Brief && Binary
+            && !(IgnoreBlankLines || IgnoreCase || StripTrailingCr
+                 || IgnoreRegexps.Count != 0 || IgnoreWhiteSpace != WhiteSpace.None);
+    }
 }

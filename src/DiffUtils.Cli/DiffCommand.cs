@@ -352,35 +352,9 @@ public static class DiffCommand
                 || (ocontext < opt.Context && !explicitContext)))
             opt.Context = ocontext;
 
-        if (opt.HorizonLines < opt.Context)
-            opt.HorizonLines = opt.Context;
-
-        long t = opt.ExpandTabs ? 1 : opt.Tabsize;
-        long w = opt.Width;
-        long tPlusG = t + 3;
-        long unaligned = (w >> 1) + (tPlusG >> 1) + (w & tPlusG & 1);
-        long off = unaligned - unaligned % t;
-        opt.SdiffHalfWidth = Math.Max(0, Math.Min(off - 3, w - off));
-        opt.SdiffColumn2Offset = opt.SdiffHalfWidth != 0 ? off : w;
-
-        if (opt.Style == OutputStyle.Ifdef)
-        {
-            for (int i = 0; i < 3; i++)
-                opt.LineFormat[i] ??= "%l\n";
-            opt.GroupFormat[1] ??= opt.GroupFormat[3] ?? "%<";
-            opt.GroupFormat[2] ??= opt.GroupFormat[3] ?? "%>";
-            opt.GroupFormat[0] ??= "%=";
-            opt.GroupFormat[3] ??= opt.GroupFormat[1] + opt.GroupFormat[2];
-        }
-
-        opt.NoDiffMeansNoOutput = opt.Style == OutputStyle.Ifdef
-            ? string.IsNullOrEmpty(opt.GroupFormat[0])
-              || (opt.GroupFormat[0] == "%=" && string.IsNullOrEmpty(opt.LineFormat[0]))
-            : opt.Style != OutputStyle.Sdiff || opt.SuppressCommonLines;
-
-        opt.FilesCanBeTreatedAsBinary = opt.Brief && opt.Binary
-            && !(opt.IgnoreBlankLines || opt.IgnoreCase || opt.StripTrailingCr
-                 || ignorePatterns.Count != 0 || opt.IgnoreWhiteSpace != WhiteSpace.None);
+        opt.IgnoreRegexps = ignorePatterns;
+        opt.FunctionRegexps = functionPatterns;
+        opt.Complete();
 
         opt.ExcludePatterns = excludePatterns;
         opt.SwitchString = BuildSwitchString(parsed.OptionTokens);

@@ -95,6 +95,10 @@ int status = DiffEngine.Diff2Streams(streamA, streamB, output);
 // Or compare in-memory buffers by constructing FileData with Loaded = true.
 ```
 
+When building a `Session` yourself, call `DiffOptions.Complete()` after
+setting the options: it derives the settings that depend on them (context
+horizon, side-by-side widths, `--ifdef` formats), as the command line does.
+
 `Diff2Streams` reads both inputs fully (the algorithm needs them) but writes
 the diff incrementally. It leaves the caller's streams open.
 

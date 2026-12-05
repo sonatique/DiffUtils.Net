@@ -69,6 +69,7 @@ public static class DiffEngine
             Tabsize = 8,
             Width = 130,
         };
+        options.Complete();
 
         var session = new Session(options,
             new Output(output),
@@ -152,6 +153,7 @@ public static class DiffEngine
             Tabsize = 8,
             Width = 130,
         };
+        options.Complete();
 
         using var outStream = new MemoryStream();
         using var errStream = new MemoryStream();
