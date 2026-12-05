@@ -777,22 +777,7 @@ public static class CmpCommand
     }
 
     private static bool SameFile(string a, string b)
-    {
-        try
-        {
-            // Path.GetFullPath keeps a trailing separator, but "d" and "d/"
-            // name the same file.
-            string fa = Path.GetFullPath(a).TrimEnd(Path.DirectorySeparatorChar,
-                                                    Path.AltDirectorySeparatorChar);
-            string fb = Path.GetFullPath(b).TrimEnd(Path.DirectorySeparatorChar,
-                                                    Path.AltDirectorySeparatorChar);
-            return string.Equals(fa, fb, StringComparison.OrdinalIgnoreCase);
-        }
-        catch
-        {
-            return false;
-        }
-    }
+        => FileIdentity.SamePath(FileIdentity.RealPath(a), FileIdentity.RealPath(b));
 
     private static string FileErrorMessage(string path, Exception ex)
     {

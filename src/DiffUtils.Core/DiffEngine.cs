@@ -230,7 +230,7 @@ public static class DiffEngine
         }
 
         // Same physical file: share the descriptor so read_files knows.
-        if (!nonexistent0 && !nonexistent1 && SameFile(f0, f1))
+        if (!nonexistent0 && !nonexistent1 && SameFile(s, f0, f1, topLevel))
         {
             f1.Desc = f0.Desc;
             f1.Kind = f0.Kind;
@@ -317,7 +317,9 @@ public static class DiffEngine
         if (status != Success)
             return status;
 
-        bool sameFiles = !nonexistent0 && !nonexistent1 && SameFile(f0, f1);
+        bool sameFiles = !nonexistent0 && !nonexistent1 && SameFile(s, f0, f1, topLevel);
+        if (f0.Desc > 0 && f1.Desc > 0)
+            f1.Desc = sameFiles ? f0.Desc : f0.Desc + 1;
         if (sameFiles && opt.NoDiffMeansNoOutput)
         {
             if (opt.ReportIdenticalFiles)
@@ -442,16 +444,75 @@ public static class DiffEngine
             || (a == FileKind.Regular && b == FileKind.Stdin);
     }
 
-    private static bool SameFile(FileData a, FileData b)
+    private static bool SameFile(Session s, FileData a, FileData b, bool topLevel)
     {
         if (a.Kind == FileKind.Stdin && b.Kind == FileKind.Stdin) return true;
-        if (a.Kind != b.Kind) return false;
+        if (a.Kind != b.Kind || a.Kind == FileKind.Stdin) return false;
         if (a.FullPath.Length == 0 || b.FullPath.Length == 0) return false;
-        return string.Equals(Path.GetFullPath(a.FullPath), Path.GetFullPath(b.FullPath),
-                             StringComparison.OrdinalIgnoreCase);
+
+        if (a.Size != b.Size || a.LastWriteUtc != b.LastWriteUtc) return false;
+
+        bool followFinal = a.Kind != FileKind.Symlink;
+        return FileIdentity.SamePath(RealPath(s, a, 0, topLevel, followFinal),
+                                     RealPath(s, b, 1, topLevel, followFinal));
+    }
+
+    /// <summary>
+    /// In a directory walk the parent is already resolved, so only a link in
+    /// the entry itself needs resolving.
+    /// </summary>
+    private static string? RealPath(Session s, FileData f, int side, bool topLevel,
+                                    bool followFinal)
+    {
+        List<string?> stack = s.DirectoryStack[side];
+        if (topLevel || stack.Count == 0 || stack[^1] is not string parent)
+            return FileIdentity.RealPath(f.FullPath, followFinal);
+
+        string entry = Path.Join(parent, Path.GetFileName(f.FullPath));
+        if (followFinal && FileIdentity.IsLink(entry))
+            return FileIdentity.RealPath(entry);
+        return entry;
     }
 
     public static int DiffDirs(Session s, FileData d0, FileData d1, bool topLevel)
+    {
+        var dirs = new[] { d0, d1 };
+        var real = new string?[2];
+        var loop = new bool[2];
+        for (int i = 0; i < 2; i++)
+        {
+            if (dirs[i].NonexistentOriginal || !dirs[i].Exists)
+            {
+                loop[i] = true;
+                continue;
+            }
+            real[i] = FileIdentity.RealPath(dirs[i].Name);
+            string? path = real[i];
+            loop[i] = path != null
+                      && s.DirectoryStack[i].Exists(p => FileIdentity.SamePath(p, path));
+        }
+
+        if (loop[0] && loop[1])
+        {
+            var named = dirs[dirs[0].NonexistentOriginal || !dirs[0].Exists ? 1 : 0];
+            s.Error($"{s.ProgramName}: {Quote.Shell(named.Name)}: recursive directory loop\n");
+            return Trouble;
+        }
+
+        s.DirectoryStack[0].Add(real[0]);
+        s.DirectoryStack[1].Add(real[1]);
+        try
+        {
+            return DiffDirEntries(s, d0, d1, topLevel);
+        }
+        finally
+        {
+            s.DirectoryStack[0].RemoveAt(s.DirectoryStack[0].Count - 1);
+            s.DirectoryStack[1].RemoveAt(s.DirectoryStack[1].Count - 1);
+        }
+    }
+
+    private static int DiffDirEntries(Session s, FileData d0, FileData d1, bool topLevel)
     {
         var opt = s.Opt;
         string? startFile = topLevel ? opt.StartingFile : null;
@@ -710,6 +771,9 @@ public static class DiffEngine
 
         int changes;
 
+        if (!LoadInputs(s, files))
+            return Trouble;
+
         if (Io.ReadFiles(s, files, opt.FilesCanBeTreatedAsBinary))
         {
             changes = BinaryChanges(files);
@@ -804,6 +868,24 @@ public static class DiffEngine
         return changes;
     }
 
+    private static bool LoadInputs(Session s, FileData[] files)
+    {
+        bool ok = true;
+        for (int f = 0; f < 2; f++)
+        {
+            var file = files[f];
+            if (f == 1 && Io.SameDesc(files[0], file))
+                break;
+            FileLoader.Load(s, file);
+            if (file.HadError)
+            {
+                s.Error($"{s.ProgramName}: {Quote.Shell(file.Name)}: {file.ErrorMessage}\n");
+                ok = false;
+            }
+        }
+        return ok;
+    }
+
     private static void SetupOutput(Session s, FileData[] files)
     {
         s.CurrentName[0] = s.Opt.FileLabel[0] ?? files[0].Name;
@@ -824,7 +906,7 @@ public static class DiffEngine
             && (f1.Desc < 0 || f1.Kind == FileKind.Regular))
             return 1;
 
-        if (f0.Desc == f1.Desc)
+        if (Io.SameDesc(f0, f1))
             return 0;
 
         ReadOnlySpan<byte> a = f0.Buffer.AsSpan(0, f0.Buffered);

@@ -39,7 +39,7 @@ public sealed class FileData
     public string FullPath = "";
     public bool HadError;
     public string? ErrorMessage;
-    public int Desc = -1; // -1 nonexistent, 0 stdin, >=1 unique open handle
+    public int Desc = -1; // -1 nonexistent, 0 stdin, >=1 open file; equal values mean one file
     public bool Loaded;
 
     /// <summary>Prepared text: original bytes plus an appended newline if needed.</summary>

@@ -21,13 +21,15 @@ public static class Io
         55, 93, 1, 57, 25,
     };
 
+    public static bool SameDesc(FileData a, FileData b) => a.Desc >= 0 && a.Desc == b.Desc;
+
     public static bool ReadFiles(Session s, FileData[] filevec, bool pretendBinary)
     {
         var opt = s.Opt;
         bool skipTest = opt.Text | pretendBinary;
         bool appearsBinary = pretendBinary | Sip(s, filevec[0], skipTest);
 
-        if (filevec[0].Desc != filevec[1].Desc)
+        if (!SameDesc(filevec[0], filevec[1]))
             appearsBinary |= Sip(s, filevec[1], skipTest | appearsBinary);
         else
         {
@@ -41,7 +43,7 @@ public static class Io
             return true;
 
         PrepareText(s, filevec[0]);
-        if (filevec[0].Desc != filevec[1].Desc)
+        if (!SameDesc(filevec[0], filevec[1]))
             PrepareText(s, filevec[1]);
         else
         {

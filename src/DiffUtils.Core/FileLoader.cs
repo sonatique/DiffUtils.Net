@@ -4,9 +4,10 @@ namespace DiffUtils;
 
 public static class FileLoader
 {
-    private static int _nextDesc = 1;
-    private static byte[]? _stdinBytes;
-    private static bool _stdinConsumed;
+    /// <summary>Desc of every existing, non-stdin file after a probe.</summary>
+    public const int OpenDesc = 1;
+
+    public static int MaxInputSize => Array.MaxLength - 16;
 
     public static FileData Probe(string name, bool noDereference)
     {
@@ -26,7 +27,7 @@ public static class FileLoader
             if (noDereference && IsReparsePoint(name))
             {
                 f.Kind = FileKind.Symlink;
-                f.Desc = _nextDesc++;
+                f.Desc = OpenDesc;
                 f.LinkTarget = ReadLinkTarget(name);
                 var linkInfo = new FileInfo(name);
                 f.LastWriteUtc = linkInfo.LastWriteTimeUtc;
@@ -40,7 +41,7 @@ public static class FileLoader
                 if (info.Exists)
                 {
                     f.Kind = FileKind.Regular;
-                    f.Desc = _nextDesc++;
+                    f.Desc = OpenDesc;
                     f.LastWriteUtc = info.LastWriteTimeUtc;
                     f.Size = info.Length;
                     return f;
@@ -54,7 +55,7 @@ public static class FileLoader
             if (Directory.Exists(name))
             {
                 f.Kind = FileKind.Directory;
-                f.Desc = _nextDesc++;
+                f.Desc = OpenDesc;
                 var di = new DirectoryInfo(name);
                 f.LastWriteUtc = di.LastWriteTimeUtc;
                 f.Size = -1;
@@ -68,7 +69,7 @@ public static class FileLoader
                 if (target != null)
                 {
                     f.Kind = FileKind.Symlink;
-                    f.Desc = _nextDesc++;
+                    f.Desc = OpenDesc;
                     f.LinkTarget = target;
                     f.LastWriteUtc = DateTime.UnixEpoch;
                     f.Size = 0;
@@ -103,7 +104,7 @@ public static class FileLoader
             f.Kind = FileKind.Nonexistent;
             f.Desc = -1;
             f.Size = 0;
-            f.ErrorMessage = ex.Message;
+            f.ErrorMessage = ErrorText.Describe(ex);
         }
 
         return f;
@@ -134,6 +135,10 @@ public static class FileLoader
         }
     }
 
+    /// <summary>
+    /// Reads the file into a padded buffer. A failure sets HadError and
+    /// ErrorMessage and leaves the buffer empty; the caller reports it.
+    /// </summary>
     public static void Load(Session s, FileData f)
     {
         if (f.Loaded) return;
@@ -142,19 +147,6 @@ public static class FileLoader
         if (f.Kind == FileKind.Nonexistent || f.NonexistentOriginal)
         {
             f.Buffer = Array.Empty<byte>();
-            return;
-        }
-
-        if (f.Kind == FileKind.Stdin)
-        {
-            if (!_stdinConsumed)
-            {
-                using var ms = new MemoryStream();
-                Console.OpenStandardInput().CopyTo(ms);
-                _stdinBytes = ms.ToArray();
-                _stdinConsumed = true;
-            }
-            f.Buffer = _stdinBytes ?? Array.Empty<byte>();
             return;
         }
 
@@ -172,41 +164,100 @@ public static class FileLoader
 
         try
         {
+            if (f.Kind == FileKind.Stdin)
+            {
+                if (s.StdinBuffer == null)
+                {
+                    using Stream stdin = Console.OpenStandardInput();
+                    s.StdinBuffer = ReadPadded(stdin, out s.StdinLength);
+                }
+                SetPadded(f, s.StdinBuffer, s.StdinLength);
+                return;
+            }
+
             using var stream = new FileStream(f.Name, FileMode.Open, FileAccess.Read,
                                               FileShare.Read, 1,
                                               FileOptions.SequentialScan);
-            long length = stream.Length;
-            if (length < int.MaxValue - 16)
-            {
-                byte[] buffer = new byte[(int)length + 16];
-                int off = 0;
-                while (off < length)
-                {
-                    int n = stream.Read(buffer, off, (int)length - off);
-                    if (n <= 0)
-                        break;
-                    off += n;
-                }
-                f.Buffer = buffer;
-                f.Buffered = off;
-                f.BufferPadded = true;
-                f.Size = off;
-            }
-            else
-            {
-                using var ms = new MemoryStream();
-                stream.CopyTo(ms);
-                f.Buffer = ms.ToArray();
-                f.Size = f.Buffer.Length;
-            }
+            byte[] buffer = ReadPadded(stream, out int length);
+            SetPadded(f, buffer, length);
+            f.Size = length;
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException
+                                   or OutOfMemoryException)
         {
             f.HadError = true;
-            f.ErrorMessage = ex is UnauthorizedAccessException
-                ? "Permission denied"
-                : ex.Message;
+            f.ErrorMessage = ErrorText.Describe(ex);
             f.Buffer = Array.Empty<byte>();
+            f.Buffered = 0;
+            f.BufferPadded = false;
         }
+    }
+
+    private static void SetPadded(FileData f, byte[] buffer, int length)
+    {
+        f.Buffer = buffer;
+        f.Buffered = length;
+        f.BufferPadded = true;
+    }
+
+    /// <summary>
+    /// Reads STREAM to the end into a buffer with at least 16 zero bytes
+    /// after the data, so PrepareText does not need to copy it.
+    /// </summary>
+    public static byte[] ReadPadded(Stream stream, out int length)
+    {
+        long expected = -1;
+        if (stream.CanSeek)
+        {
+            try
+            {
+                expected = Math.Max(0, stream.Length - stream.Position);
+            }
+            catch (NotSupportedException)
+            {
+            }
+            catch (IOException)
+            {
+                // Character devices and similar report no usable length.
+            }
+        }
+
+        if (expected > MaxInputSize)
+            throw new FileTooLargeException();
+
+        byte[] buffer = new byte[(expected > 0 ? (int)expected : 64 * 1024) + 16];
+        byte[] probe = new byte[1];
+        int used = 0;
+        while (true)
+        {
+            if (buffer.Length - used <= 16)
+            {
+                if (stream.Read(probe, 0, 1) <= 0)
+                    break;
+                if (buffer.Length - 16 >= MaxInputSize)
+                    throw new FileTooLargeException();
+                long grown = Math.Min((long)MaxInputSize + 16, (long)buffer.Length * 2);
+                Array.Resize(ref buffer, (int)grown);
+                buffer[used++] = probe[0];
+                continue;
+            }
+
+            int n = stream.Read(buffer, used, buffer.Length - 16 - used);
+            if (n <= 0)
+                break;
+            used += n;
+        }
+
+        length = used;
+        return buffer;
+    }
+}
+
+/// <summary>The input does not fit the int-indexed line tables.</summary>
+public sealed class FileTooLargeException : IOException
+{
+    public FileTooLargeException()
+        : base(ErrorText.FileTooLarge)
+    {
     }
 }

@@ -103,6 +103,11 @@ public sealed class Session
     public bool PaginateStampSet;
     public List<string> MessageQueue = new();
 
+    public byte[]? StdinBuffer;
+    public int StdinLength;
+
+    public readonly List<string?>[] DirectoryStack = { new(), new() };
+
     public List<GnuRegex> IgnoreRegexes = new();
     public List<GnuRegex> FunctionRegexes = new();
 
