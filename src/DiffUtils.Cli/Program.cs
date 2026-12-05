@@ -52,6 +52,11 @@ public static class Program
             Write(err, $"{program}: {ex.Message}\n");
             return 2;
         }
+        catch (System.Text.RegularExpressions.RegexMatchTimeoutException)
+        {
+            Report(program, "regular expression too expensive to match");
+            return 2;
+        }
         catch (StandardOutputException ex)
         {
             Report(program, $"standard output: {ErrorText.Describe(ex)}");

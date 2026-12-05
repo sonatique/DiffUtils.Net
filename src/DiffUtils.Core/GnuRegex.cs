@@ -11,17 +11,35 @@ namespace DiffUtils;
 ///
 /// Invalid patterns raise <see cref="GnuRegexException"/> whose message is
 /// the text GNU's regex compiler reports, because diff prints it verbatim.
+///
+/// Patterns without back references or word anchors run on the linear-time
+/// engine. The others need backtracking and get a match timeout, which
+/// surfaces as <see cref="RegexMatchTimeoutException"/>.
 /// </summary>
 public sealed class GnuRegex
 {
+    public static readonly TimeSpan BacktrackingTimeout = TimeSpan.FromSeconds(2);
+
     private readonly Regex? _regex;
 
     public GnuRegex(string pattern)
     {
         pattern = Locale.PatternText(pattern);
         int groupCount = CountGroups(pattern);
-        _regex = new Regex(Translate(pattern, groupCount),
-                           RegexOptions.CultureInvariant);
+        string translated = Translate(pattern, groupCount, out bool needsBacktracking);
+        if (!needsBacktracking)
+        {
+            try
+            {
+                _regex = new Regex(translated,
+                                   RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);
+                return;
+            }
+            catch (NotSupportedException)
+            {
+            }
+        }
+        _regex = new Regex(translated, RegexOptions.CultureInvariant, BacktrackingTimeout);
     }
 
     private static readonly UTF8Encoding StrictUtf8 = new(false, true);
@@ -126,22 +144,21 @@ public sealed class GnuRegex
                 i = k + 2;
                 continue;
             }
-            if (p[i] == '\\' && i + 1 < p.Length)
-            {
-                i += 2;
-                continue;
-            }
             i++;
         }
         return p.Length;
     }
 
-    private static string Translate(string p, int groupCount)
+    private static string Translate(string p, int groupCount, out bool needsBacktracking)
     {
         var sb = new StringBuilder(p.Length + 8);
         int i = 0;
         bool canRepeat = false;
         bool lastWasStar = false;
+        bool backtracking = false;
+        // '^' is an anchor only at the start of the pattern or of a group or
+        // alternative (POSIX basic syntax without RE_CONTEXT_INDEP_ANCHORS).
+        bool anchorContext = true;
 
         void Literal(string escaped)
         {
@@ -153,6 +170,8 @@ public sealed class GnuRegex
         while (i < p.Length)
         {
             char c = p[i];
+            bool atAnchorContext = anchorContext;
+            anchorContext = false;
             switch (c)
             {
                 case '\\':
@@ -167,6 +186,7 @@ public sealed class GnuRegex
                                 sb.Append('(');
                                 canRepeat = false;
                                 lastWasStar = false;
+                                anchorContext = true;
                                 break;
                             case ')':
                                 if (groupCount == 0)
@@ -179,6 +199,7 @@ public sealed class GnuRegex
                                 sb.Append('|');
                                 canRepeat = false;
                                 lastWasStar = false;
+                                anchorContext = true;
                                 break;
                             case '{':
                                 if (canRepeat)
@@ -217,27 +238,32 @@ public sealed class GnuRegex
                                 sb.Append('\\').Append(e);
                                 canRepeat = true;
                                 lastWasStar = false;
+                                backtracking = true;
                                 break;
                             case '<':
                                 sb.Append($"(?<![{WordClass()}])(?=[{WordClass()}])");
                                 canRepeat = false;
+                                backtracking = true;
                                 lastWasStar = false;
                                 break;
                             case '>':
                                 sb.Append($"(?<=[{WordClass()}])(?![{WordClass()}])");
                                 canRepeat = false;
+                                backtracking = true;
                                 lastWasStar = false;
                                 break;
                             case 'b':
                                 sb.Append($"(?:(?<=[{WordClass()}])(?![{WordClass()}])"
                                           + $"|(?<![{WordClass()}])(?=[{WordClass()}]))");
                                 canRepeat = false;
+                                backtracking = true;
                                 lastWasStar = false;
                                 break;
                             case 'B':
                                 sb.Append($"(?:(?<=[{WordClass()}])(?=[{WordClass()}])"
                                           + $"|(?<![{WordClass()}])(?![{WordClass()}]))");
                                 canRepeat = false;
+                                backtracking = true;
                                 lastWasStar = false;
                                 break;
                             case 'w':
@@ -304,13 +330,17 @@ public sealed class GnuRegex
                     i++;
                     break;
 
+                case '\n':
+                    // RE_NEWLINE_ALT: a newline separates alternatives.
+                    sb.Append('|');
+                    canRepeat = false;
+                    lastWasStar = false;
+                    anchorContext = true;
+                    i++;
+                    break;
+
                 case '^':
-                    if (i == 0)
-                    {
-                        sb.Append('^');
-                        canRepeat = false;
-                    }
-                    else if (i >= 2 && p[i - 1] == '\\' && p[i - 2] == '(')
+                    if (atAnchorContext)
                     {
                         sb.Append('^');
                         canRepeat = false;
@@ -324,7 +354,9 @@ public sealed class GnuRegex
                     break;
 
                 case '$':
-                    if (i == p.Length - 1)
+                    if (i == p.Length - 1
+                        || p[i + 1] == '\n'
+                        || (p[i + 1] == '\\' && i + 2 < p.Length && p[i + 2] is ')' or '|'))
                     {
                         sb.Append('$');
                         canRepeat = false;
@@ -342,7 +374,7 @@ public sealed class GnuRegex
                     {
                         // One Unicode scalar rather than one UTF-16 unit.
                         // U+FFFF marks an undecodable byte and never matches.
-                        sb.Append("(?:[\uD800-\uDBFF][\uDC00-\uDFFF]|(?![\uFFFF]).)");
+                        sb.Append("(?:[\uD800-\uDBFF][\uDC00-\uDFFF]|[^\n\uFFFF])");
                         canRepeat = true;
                     }
                     else
@@ -363,6 +395,7 @@ public sealed class GnuRegex
             throw new GnuRegexException(MapError(ex));
         }
 
+        needsBacktracking = backtracking;
         return sb.ToString();
     }
 
@@ -455,11 +488,6 @@ public sealed class GnuRegex
                 i = k + 2;
                 continue;
             }
-            if (p[i] == '\\' && i + 1 < p.Length)
-            {
-                i += 2;
-                continue;
-            }
             i++;
         }
         if (i >= p.Length)
@@ -488,9 +516,9 @@ public sealed class GnuRegex
             char c = body[j];
             if (c == '\\')
             {
+                // Backslash is an ordinary character inside a bracket expression.
+                sb.Append("\\\\");
                 j++;
-                if (j < body.Length) { sb.Append(Regex.Escape(body[j].ToString())); j++; }
-                else sb.Append("\\\\");
             }
             else if (c == ']')
             {
@@ -562,7 +590,7 @@ public sealed class GnuRegex
             "graph" => Locale.IsUnicodeText
                 ? "\\p{L}\\p{M}\\p{N}\\p{P}\\p{S}"
                 : "\\x21-\\x7e",
-            _ => Regex.Escape(name),
+            _ => throw new GnuRegexException("Invalid character class name"),
         };
     }
 }
