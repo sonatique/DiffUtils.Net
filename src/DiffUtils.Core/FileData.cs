@@ -44,6 +44,8 @@ public sealed class FileData
 
     /// <summary>Prepared text: original bytes plus an appended newline if needed.</summary>
     public byte[] Buffer = Array.Empty<byte>();
+    /// <summary>Buffer carries at least 16 zero bytes past Buffered.</summary>
+    public bool BufferPadded;
     public int Buffered;
     public bool MissingNewline;
 

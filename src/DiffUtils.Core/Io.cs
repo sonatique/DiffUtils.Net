@@ -1,4 +1,9 @@
-﻿namespace DiffUtils;
+﻿using System.Buffers.Binary;
+using System.Numerics;
+using System.Runtime.CompilerServices;
+using System.Text;
+
+namespace DiffUtils;
 
 /// <summary>
 /// File reading, prefix/suffix detection, and equivalence-class construction.
@@ -15,15 +20,6 @@ public static class Io
         11, 57, 17, 55, 21, 115, 59, 81, 27, 129, 47, 111, 33, 55, 5, 13, 27,
         55, 93, 1, 57, 25,
     };
-
-    private sealed class EquivClass
-    {
-        public int Next;
-        public ulong Hash;
-        public byte[] Buffer = Array.Empty<byte>();
-        public int Offset;
-        public int Length;
-    }
 
     public static bool ReadFiles(Session s, FileData[] filevec, bool pretendBinary)
     {
@@ -65,10 +61,12 @@ public static class Io
         if (!f.Loaded)
             FileLoader.Load(s, f);
 
-        if (f.Kind == FileKind.Nonexistent || f.Buffer.Length == 0)
+        int dataLength = f.BufferPadded ? f.Buffered : f.Buffer.Length;
+        if (f.Kind == FileKind.Nonexistent || dataLength == 0)
         {
             f.Buffer = new byte[16];
             f.Buffered = 0;
+            f.BufferPadded = false;
             f.MissingNewline = false;
             return false;
         }
@@ -76,23 +74,30 @@ public static class Io
         bool binary = false;
         if (!skipTest)
         {
-            int n = Math.Min(f.Buffer.Length, BinaryProbeSize);
+            int n = Math.Min(dataLength, BinaryProbeSize);
             for (int i = 0; i < n; i++)
                 if (f.Buffer[i] == 0) { binary = true; break; }
         }
 
-        if (binary)
-        {
-            f.Buffered = f.Buffer.Length;
-            return true;
-        }
-
-        f.Buffered = f.Buffer.Length;
-        return false;
+        f.Buffered = dataLength;
+        return binary;
     }
 
     private static void PrepareText(Session s, FileData f)
     {
+        if (f.BufferPadded && !s.Opt.StripTrailingCr)
+        {
+            int length = f.Buffered;
+            if (length != 0 && f.Buffer[length - 1] != (byte)'\n')
+            {
+                f.Buffer[length++] = (byte)'\n';
+                f.MissingNewline = true;
+            }
+            Array.Clear(f.Buffer, length, f.Buffer.Length - length);
+            f.Buffered = length;
+            return;
+        }
+
         byte[] raw = f.Buffer;
         int buffered = Math.Min(f.Buffered, raw.Length);
         var b = new byte[buffered + 16];
@@ -118,9 +123,11 @@ public static class Io
 
         Array.Clear(b, buffered, b.Length - buffered);
         f.Buffer = b;
+        f.BufferPadded = false;
         f.Buffered = buffered;
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private static void FindIdenticalEnds(Session s, FileData[] filevec)
     {
         var opt = s.Opt;
@@ -142,6 +149,30 @@ public static class Io
         {
             int lim = Math.Min(n0, n1);
             int p = 0;
+            int width = Vector<byte>.Count;
+            if (Vector.IsHardwareAccelerated && lim >= width)
+            {
+                var all = new Vector<byte>(0xFF);
+                while (p + width <= lim)
+                {
+                    var va = new Vector<byte>(buffer0, p);
+                    var vb = new Vector<byte>(buffer1, p);
+                    var eq = Vector.Equals(va, vb);
+                    if (eq != all)
+                    {
+                        for (int lane = 0; lane < width; lane++)
+                        {
+                            if (eq[lane] == 0)
+                            {
+                                p += lane;
+                                goto prefixDone;
+                            }
+                        }
+                    }
+                    p += width;
+                }
+            }
+        prefixDone:
             while (p < lim && buffer0[p] == buffer1[p])
                 p++;
             p0 = p1 = p;
@@ -153,6 +184,20 @@ public static class Io
             {
                 p0--;
                 p1--;
+            }
+
+            // Whole inputs are identical: nothing will be printed (except for
+            // --ifdef, which always emits the file), so the line tables can be
+            // skipped entirely.
+            if (p0 == lim && n0 == n1 && opt.HorizonLines == 0
+                && opt.NoDiffMeansNoOutput)
+            {
+                f0.PrefixEnd = f1.PrefixEnd = n0;
+                f0.SuffixBegin = f1.SuffixBegin = n0;
+                f0.PrefixLines = f1.PrefixLines = 0;
+                f0.BufferedLines = f1.BufferedLines = 0;
+                f0.ValidLines = f1.ValidLines = 0;
+                return;
             }
         }
 
@@ -175,6 +220,30 @@ public static class Io
             int end0 = p0;
             int beg0 = f0.PrefixEnd + (n0 < n1 ? 0 : n0 - n1);
 
+            int width = Vector<byte>.Count;
+            if (Vector.IsHardwareAccelerated && p1 >= width)
+            {
+                var all = new Vector<byte>(0xFF);
+                while (p0 - width >= beg0 && p1 - width >= 0)
+                {
+                    var va = new Vector<byte>(buffer0, p0 - width);
+                    var vb = new Vector<byte>(buffer1, p1 - width);
+                    var eq = Vector.Equals(va, vb);
+                    if (eq != all)
+                    {
+                        int lane = width - 1;
+                        while (lane >= 0 && eq[lane] != 0)
+                            lane--;
+                        p0 = p0 - width + lane + 1;
+                        p1 = p1 - width + lane + 1;
+                        beg0 = p0;
+                        goto suffixDone;
+                    }
+                    p0 -= width;
+                    p1 -= width;
+                }
+            }
+
             while (p0 != beg0)
             {
                 if (buffer0[--p0] != buffer1[--p1])
@@ -185,6 +254,8 @@ public static class Io
                     break;
                 }
             }
+
+        suffixDone:
 
             long i = opt.HorizonLines + (((p0 == 0 || buffer0[p0 - 1] == (byte)'\n')
                                           && (p1 == 0 || buffer1[p1 - 1] == (byte)'\n'))
@@ -249,6 +320,7 @@ public static class Io
             f1.Linbuf[f1.ValidLines - f1.LinbufBase] = f1.Buffered - 1;
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private static void BuildLineStarts(FileData f)
     {
         var starts = new List<int>(Math.Max(16, f.Buffered / 32));
@@ -283,14 +355,33 @@ public static class Io
         return lo;
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private static int CountNewlines(byte[] b, int limit)
     {
         int n = 0;
-        for (int i = 0; i < limit; i++)
-            if (b[i] == (byte)'\n') n++;
+        int i = 0;
+        int width = Vector<byte>.Count;
+        if (Vector.IsHardwareAccelerated && limit >= width)
+        {
+            var newline = new Vector<byte>((byte)'\n');
+            while (i + width <= limit)
+            {
+                var v = new Vector<byte>(b, i);
+                var eq = Vector.Equals(v, newline);
+                var lanes = Vector.AsVectorUInt64(eq);
+                for (int lane = 0; lane < Vector<ulong>.Count; lane++)
+                    n += BitOperations.PopCount(lanes[lane]) >> 3;
+                i += width;
+            }
+        }
+
+        for (; i < limit; i++)
+            if (b[i] == (byte)'\n')
+                n++;
         return n;
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private static void BuildEquivalenceClasses(Session s, FileData[] filevec)
     {
         var opt = s.Opt;
@@ -303,8 +394,13 @@ public static class Io
         long nbuckets = (1L << p) - PrimeOffset[p];
 
         var bucketHead = new int[nbuckets + 1]; // bucket -1 at index 0
-        var classes = new List<EquivClass>(Math.Max(16, (int)equivsAlloc));
-        classes.Add(new EquivClass()); // class 0 is reserved
+        int capacity = checked((int)equivsAlloc) + 2;
+        var eqNext = new int[capacity];
+        var eqHash = new ulong[capacity];
+        var eqOffset = new int[capacity];
+        var eqLength = new int[capacity];
+        var eqFile = new byte[capacity];
+        var buffers = new[] { f0.Buffer, f1.Buffer };
         int equivsIndex = 1;
 
         bool ignoreCase = opt.IgnoreCase;
@@ -339,41 +435,45 @@ public static class Io
                     bi = (int)(h % (ulong)nbuckets) + 1;
 
                 int length = end - ip;
-                int i;
-                for (i = bucketHead[bi]; ; i = classes[i].Next)
+                int i = bucketHead[bi];
+                while (i != 0)
                 {
-                    if (i == 0)
+                    if (eqHash[i] == h)
                     {
-                        i = equivsIndex++;
-                        classes.Add(new EquivClass
+                        if (eqLength[i] == length)
                         {
-                            Next = bucketHead[bi],
-                            Hash = h,
-                            Buffer = file.Buffer,
-                            Offset = ip,
-                            Length = length,
-                        });
-                        bucketHead[bi] = i;
-                        break;
-                    }
-
-                    var eq = classes[i];
-                    if (eq.Hash == h)
-                    {
-                        if (eq.Length == length)
-                        {
-                            if (SpansEqual(eq.Buffer, eq.Offset, file.Buffer, ip, length - 1))
+                            if (SpansEqual(buffers[eqFile[i]], eqOffset[i],
+                                           file.Buffer, ip, length - 1))
                                 break;
                             if (!sameLengthDiffContentsCompareAnyway)
+                            {
+                                i = eqNext[i];
                                 continue;
+                            }
                         }
                         else if (!diffLengthCompareAnyway)
+                        {
+                            i = eqNext[i];
                             continue;
+                        }
 
-                        if (!LinesDiffer(eq.Buffer.AsSpan(eq.Offset, eq.Length),
-                                         file.Buffer.AsSpan(ip, length), opt))
+                        if (!LinesDiffer(
+                                buffers[eqFile[i]].AsSpan(eqOffset[i], eqLength[i]),
+                                file.Buffer.AsSpan(ip, length), opt))
                             break;
                     }
+                    i = eqNext[i];
+                }
+
+                if (i == 0)
+                {
+                    i = equivsIndex++;
+                    eqNext[i] = bucketHead[bi];
+                    eqHash[i] = h;
+                    eqOffset[i] = ip;
+                    eqLength[i] = length;
+                    eqFile[i] = (byte)f;
+                    bucketHead[bi] = i;
                 }
 
                 cureqs[line] = i;
@@ -395,9 +495,38 @@ public static class Io
 
     private static ulong HashAdd(ulong h, ulong c) => RotateLeft(h, 7) + c;
 
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+    private static ulong HashRaw(byte[] b, int start, int end)
+    {
+        int length = end - start;
+        if (length > 0 && b[end - 1] == (byte)'\n')
+            length--;
+
+        ulong h = 14695981039346656037UL;
+        int i = start;
+        int n = length;
+        while (n >= 8)
+        {
+            ulong v = BinaryPrimitives.ReadUInt64LittleEndian(b.AsSpan(i, 8));
+            h = (h ^ v) * 1099511628211UL;
+            h = BitOperations.RotateLeft(h, 27);
+            i += 8;
+            n -= 8;
+        }
+        while (n-- > 0)
+        {
+            h = (h ^ b[i]) * 1099511628211UL;
+            i++;
+        }
+        return h;
+    }
+
     private static ulong HashLine(byte[] b, int start, int end, WhiteSpace ws, bool ignoreCase, long tabsize)
     {
-        if (Locale.Utf8)
+        if (ws == WhiteSpace.None && !ignoreCase)
+            return HashRaw(b, start, end);
+
+        if (Locale.Utf8 && !Ascii.IsValid(b.AsSpan(start, end - start)))
             return HashLineUtf8(b, start, end, ws, ignoreCase, tabsize);
 
         ulong h = 0;

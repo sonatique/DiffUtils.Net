@@ -23,15 +23,34 @@ public static class FileLoader
 
         try
         {
-            f.FullPath = Path.GetFullPath(name);
-        }
-        catch
-        {
-            f.FullPath = name;
-        }
+            if (noDereference && IsReparsePoint(name))
+            {
+                f.Kind = FileKind.Symlink;
+                f.Desc = _nextDesc++;
+                f.LinkTarget = ReadLinkTarget(name);
+                var linkInfo = new FileInfo(name);
+                f.LastWriteUtc = linkInfo.LastWriteTimeUtc;
+                f.Size = linkInfo.Exists ? linkInfo.Length : 0;
+                return f;
+            }
 
-        try
-        {
+            try
+            {
+                var info = new FileInfo(name);
+                if (info.Exists)
+                {
+                    f.Kind = FileKind.Regular;
+                    f.Desc = _nextDesc++;
+                    f.LastWriteUtc = info.LastWriteTimeUtc;
+                    f.Size = info.Length;
+                    return f;
+                }
+            }
+            catch (ArgumentException)
+            {
+                // Fall through to the nonexistent path diagnostics.
+            }
+
             if (Directory.Exists(name))
             {
                 f.Kind = FileKind.Directory;
@@ -39,27 +58,6 @@ public static class FileLoader
                 var di = new DirectoryInfo(name);
                 f.LastWriteUtc = di.LastWriteTimeUtc;
                 f.Size = -1;
-                return f;
-            }
-
-            if (noDereference && IsReparsePoint(name))
-            {
-                f.Kind = FileKind.Symlink;
-                f.Desc = _nextDesc++;
-                f.LinkTarget = ReadLinkTarget(name);
-                var fi = new FileInfo(name);
-                f.LastWriteUtc = fi.LastWriteTimeUtc;
-                f.Size = fi.Exists ? fi.Length : 0;
-                return f;
-            }
-
-            if (File.Exists(name))
-            {
-                f.Kind = FileKind.Regular;
-                f.Desc = _nextDesc++;
-                var fi = new FileInfo(name);
-                f.LastWriteUtc = fi.LastWriteTimeUtc;
-                f.Size = fi.Length;
                 return f;
             }
 
@@ -174,9 +172,33 @@ public static class FileLoader
 
         try
         {
-            f.Buffer = File.ReadAllBytes(f.Name);
-            f.Size = f.Buffer.Length;
-            f.LastWriteUtc = File.GetLastWriteTimeUtc(f.Name);
+            using var stream = new FileStream(f.Name, FileMode.Open, FileAccess.Read,
+                                              FileShare.Read, 1,
+                                              FileOptions.SequentialScan);
+            long length = stream.Length;
+            if (length < int.MaxValue - 16)
+            {
+                byte[] buffer = new byte[(int)length + 16];
+                int off = 0;
+                while (off < length)
+                {
+                    int n = stream.Read(buffer, off, (int)length - off);
+                    if (n <= 0)
+                        break;
+                    off += n;
+                }
+                f.Buffer = buffer;
+                f.Buffered = off;
+                f.BufferPadded = true;
+                f.Size = off;
+            }
+            else
+            {
+                using var ms = new MemoryStream();
+                stream.CopyTo(ms);
+                f.Buffer = ms.ToArray();
+                f.Size = f.Buffer.Length;
+            }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {

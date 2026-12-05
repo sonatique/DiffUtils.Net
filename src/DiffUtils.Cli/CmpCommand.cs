@@ -1,4 +1,6 @@
 using System.Globalization;
+using System.Numerics;
+using System.Runtime.CompilerServices;
 using System.Text;
 
 namespace DiffUtils.Cli;
@@ -150,6 +152,10 @@ public static class CmpCommand
             return 0;
         }
 
+        if (comparison != ComparisonType.AllDiffs)
+            return CompareStreams(programName, file, ignoreInitial, bytes,
+                                  printBytes, comparison);
+
         for (int f = 0; f < 2; f++)
         {
             string path = file[f];
@@ -265,11 +271,11 @@ public static class CmpCommand
 
         long diffIndex = -1;
         long common = compareLength;
-        for (long i = 0; i < compareLength; i++)
+        long first = FirstDifference(data0, (int)start0, data1, (int)start1, compareLength);
+        if (first < compareLength)
         {
-            byte a = data0[(int)(start0 + i)];
-            byte b = data1[(int)(start1 + i)];
-            if (a != b) { diffIndex = i; common = i; break; }
+            diffIndex = first;
+            common = first;
         }
 
         long byteNumber = common + 1;
@@ -277,8 +283,7 @@ public static class CmpCommand
         bool atLineStart = true;
         if (comparison == ComparisonType.FirstDiff && common != 0)
         {
-            for (long i = 0; i < common; i++)
-                if (data0[(int)(start0 + i)] == (byte)'\n') lineNumber++;
+            lineNumber += CountNewlines(data0, (int)start0, common);
             atLineStart = data0[(int)(start0 + common - 1)] == (byte)'\n';
         }
 
@@ -311,24 +316,39 @@ public static class CmpCommand
                             ignoreInitial[0], regular0, data0.LongLength,
                             ignoreInitial[1], regular1, data1.LongLength);
                         var sb = new StringBuilder();
-                        for (long i = diffIndex; i < compareLength; i++)
+                        int vectorWidth = Vector<byte>.Count;
+                        var all = new Vector<byte>(0xFF);
+                        long i = diffIndex;
+                        while (i < compareLength)
                         {
+                            if (Vector.IsHardwareAccelerated
+                                && i + vectorWidth <= compareLength)
+                            {
+                                var va = new Vector<byte>(data0, (int)(start0 + i));
+                                var vb = new Vector<byte>(data1, (int)(start1 + i));
+                                var eq = Vector.Equals(va, vb);
+                                if (eq == all)
+                                {
+                                    i += vectorWidth;
+                                    continue;
+                                }
+                                for (int lane = 0; lane < vectorWidth; lane++)
+                                {
+                                    if (eq[lane] == 0)
+                                        AppendDifference(sb, width, printBytes,
+                                            i + lane + 1,
+                                            data0[(int)(start0 + i + lane)],
+                                            data1[(int)(start1 + i + lane)]);
+                                }
+                                i += vectorWidth;
+                                continue;
+                            }
+
                             byte a = data0[(int)(start0 + i)];
                             byte b = data1[(int)(start1 + i)];
                             if (a != b)
-                            {
-                                long n = i + 1;
-                                if (!printBytes)
-                                    sb.Append(n.ToString(CultureInfo.InvariantCulture).PadLeft(width))
-                                      .Append(' ').Append(Oct(a))
-                                      .Append(' ').Append(Oct(b)).Append('\n');
-                                else
-                                    sb.Append(n.ToString(CultureInfo.InvariantCulture).PadLeft(width))
-                                      .Append(' ').Append(Oct(a))
-                                      .Append(' ').Append(Sprintc(a).PadRight(4))
-                                      .Append(' ').Append(Oct(b))
-                                      .Append(' ').Append(Sprintc(b)).Append('\n');
-                            }
+                                AppendDifference(sb, width, printBytes, i + 1, a, b);
+                            i++;
                         }
                         Console.Out.Write(sb.ToString());
                         // GNU's -l still reports EOF when the files have
@@ -380,6 +400,366 @@ public static class CmpCommand
         if (current != ComparisonType.FirstDiff && current != next)
             throw new UsageException("options -l and -s are incompatible");
         current = next;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+    private static long FirstDifference(byte[] a, int ao, byte[] b, int bo, long length)
+    {
+        long i = 0;
+        int width = Vector<byte>.Count;
+        if (Vector.IsHardwareAccelerated && length >= width)
+        {
+            var all = new Vector<byte>(0xFF);
+            while (i + width <= length)
+            {
+                var va = new Vector<byte>(a, (int)(ao + i));
+                var vb = new Vector<byte>(b, (int)(bo + i));
+                var eq = Vector.Equals(va, vb);
+                if (eq != all)
+                {
+                    for (int lane = 0; lane < width; lane++)
+                        if (eq[lane] == 0)
+                            return i + lane;
+                }
+                i += width;
+            }
+        }
+
+        while (i < length && a[ao + (int)i] == b[bo + (int)i])
+            i++;
+        return i;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+    private static long CountNewlines(byte[] data, int start, long length)
+    {
+        long count = 0;
+        long i = 0;
+        int width = Vector<byte>.Count;
+        if (Vector.IsHardwareAccelerated && length >= width)
+        {
+            var newline = new Vector<byte>((byte)'\n');
+            while (i + width <= length)
+            {
+                var v = new Vector<byte>(data, start + (int)i);
+                var eq = Vector.Equals(v, newline);
+                var lanes = Vector.AsVectorUInt64(eq);
+                for (int lane = 0; lane < Vector<ulong>.Count; lane++)
+                    count += BitOperations.PopCount(lanes[lane]) / 8;
+                i += width;
+            }
+        }
+
+        for (; i < length; i++)
+            if (data[start + (int)i] == (byte)'\n')
+                count++;
+        return count;
+    }
+
+    private static void AppendDifference(StringBuilder sb, int width, bool printBytes,
+                                         long n, byte a, byte b)
+    {
+        sb.Append(n.ToString(CultureInfo.InvariantCulture).PadLeft(width))
+          .Append(' ').Append(Oct(a)).Append(' ');
+        if (printBytes)
+            sb.Append(Sprintc(a).PadRight(4)).Append(' ');
+        sb.Append(Oct(b));
+        if (printBytes)
+            sb.Append(' ').Append(Sprintc(b));
+        sb.Append('\n');
+    }
+
+    private sealed class CmpSide : IDisposable
+    {
+        public Stream? Stream;
+        public bool Owns;
+        public bool Seekable;
+        public bool Eof;
+        public bool Opened;
+        public string? DeferredError;
+
+        public void Dispose()
+        {
+            if (Owns)
+                Stream?.Dispose();
+        }
+    }
+
+    private const int StreamBlockSize = 64 * 1024;
+
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+    private static int CompareStreams(string programName, string[] file,
+                                      long[] ignoreInitial, long bytes,
+                                      bool printBytes, ComparisonType comparison)
+    {
+        var sides = new[] { new CmpSide(), new CmpSide() };
+        try
+        {
+            // GNU opens both files before applying skips, so a later open
+            // error is reported before an earlier skip error.
+            for (int f = 0; f < 2; f++)
+            {
+                string path = file[f];
+                var side = sides[f];
+
+                if (path == "-")
+                {
+                    Stream stdin = Console.OpenStandardInput();
+                    side.Stream = stdin;
+                    side.Seekable = StandardInputIsSeekable(stdin);
+                    side.Opened = true;
+                    continue;
+                }
+
+                if (Directory.Exists(path))
+                {
+                    side.DeferredError = "Is a directory";
+                    side.Opened = true;
+                    continue;
+                }
+
+                try
+                {
+                    side.Stream = new FileStream(path, FileMode.Open, FileAccess.Read,
+                                                 FileShare.ReadWrite);
+                    side.Owns = true;
+                    side.Seekable = true;
+                    side.Opened = true;
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException
+                                           or ArgumentException)
+                {
+                    if (comparison != ComparisonType.Status)
+                    {
+                        Console.Error.Write($"{programName}: {Quote.Shell(path)}: " +
+                                            $"{FileErrorMessage(path, ex)}\n");
+                    }
+                    return 2;
+                }
+            }
+
+            if (file[0] != "-" && file[1] != "-"
+                && 0 <= ignoreInitial[0] && ignoreInitial[0] == ignoreInitial[1]
+                && sides[0].Opened && sides[1].Opened
+                && SameFile(file[0], file[1]))
+                return 0;
+
+            for (int f = 0; f < 2; f++)
+            {
+                var side = sides[f];
+                string path = file[f];
+                long ig = ignoreInitial[f];
+
+                if (ig < 0)
+                {
+                    if (side.Seekable)
+                        side.Eof = true;
+                    else
+                    {
+                        Console.Error.Write($"{programName}: {Quote.Shell(path)}: " +
+                                            "Value too large for defined data type\n");
+                        return 2;
+                    }
+                }
+                else if (ig > 0)
+                {
+                    if (side.DeferredError != null)
+                    {
+                        Console.Error.Write($"{programName}: {Quote.Shell(path)}: " +
+                                            $"{side.DeferredError}\n");
+                        return 2;
+                    }
+
+                    if (side.Seekable)
+                    {
+                        try
+                        {
+                            if (ig >= side.Stream!.Length)
+                                side.Eof = true;
+                            else
+                                side.Stream.Seek(ig, SeekOrigin.Begin);
+                        }
+                        catch (Exception ex) when (ex is IOException or NotSupportedException
+                                                   or ArgumentOutOfRangeException)
+                        {
+                            Console.Error.Write($"{programName}: {Quote.Shell(path)}: " +
+                                                "Invalid argument\n");
+                            return 2;
+                        }
+                    }
+                    else
+                    {
+                        byte[] scratch = new byte[StreamBlockSize];
+                        long left = ig;
+                        while (left > 0)
+                        {
+                            int want = (int)Math.Min(scratch.Length, left);
+                            int n;
+                            try
+                            {
+                                n = side.Stream!.Read(scratch, 0, want);
+                            }
+                            catch (IOException)
+                            {
+                                Console.Error.Write($"{programName}: {Quote.Shell(path)}: " +
+                                                    "Input/output error\n");
+                                return 2;
+                            }
+                            if (n <= 0)
+                            {
+                                side.Eof = true;
+                                break;
+                            }
+                            left -= n;
+                        }
+                    }
+                }
+            }
+
+            for (int f = 0; f < 2; f++)
+            {
+                if (sides[f].DeferredError != null)
+                {
+                    Console.Error.Write($"{programName}: {Quote.Shell(file[f])}: " +
+                                        $"{sides[f].DeferredError}\n");
+                    return 2;
+                }
+            }
+
+            byte[] buffer0 = new byte[StreamBlockSize];
+            byte[] buffer1 = new byte[StreamBlockSize];
+            long compared = 0;
+            long lineNumber = 1;
+            bool atLineStart = true;
+            bool needLines = comparison == ComparisonType.FirstDiff;
+
+            while (compared < bytes)
+            {
+                int want = (int)Math.Min(StreamBlockSize, bytes - compared);
+                int read0 = sides[0].Eof ? 0
+                    : ReadFull(sides[0].Stream!, buffer0, want,
+                               ref sides[0].Eof, programName, file[0]);
+                if (read0 < 0)
+                    return 2;
+                int read1 = sides[1].Eof ? 0
+                    : ReadFull(sides[1].Stream!, buffer1, want,
+                               ref sides[1].Eof, programName, file[1]);
+                if (read1 < 0)
+                    return 2;
+
+                int smaller = Math.Min(read0, read1);
+                if (smaller > 0)
+                {
+                    long d = FirstDifference(buffer0, 0, buffer1, 0, smaller);
+                    if (d < smaller)
+                    {
+                        if (needLines && d > 0)
+                        {
+                            lineNumber += CountNewlines(buffer0, 0, d);
+                            atLineStart = buffer0[d - 1] == (byte)'\n';
+                        }
+                        if (comparison == ComparisonType.FirstDiff)
+                        {
+                            return ReportFirstDifference(programName, file[0], file[1],
+                                compared + d + 1, lineNumber,
+                                buffer0[d], buffer1[d], printBytes);
+                        }
+                        return 1;
+                    }
+
+                    if (needLines)
+                    {
+                        lineNumber += CountNewlines(buffer0, 0, smaller);
+                        atLineStart = buffer0[smaller - 1] == (byte)'\n';
+                    }
+                    compared += smaller;
+                }
+
+                if (read0 != read1)
+                {
+                    if (comparison != ComparisonType.Status)
+                    {
+                        bool eofOnSecond = read1 < read0;
+                        string name = Quote.Locale(file[eofOnSecond ? 1 : 0]);
+                        if (compared == 0)
+                        {
+                            Console.Error.Write($"cmp: EOF on {name} which is empty\n");
+                        }
+                        else if (!needLines)
+                        {
+                            Console.Error.Write(
+                                $"cmp: EOF on {name} after byte {compared}\n");
+                        }
+                        else if (atLineStart)
+                        {
+                            Console.Error.Write(
+                                $"cmp: EOF on {name} after byte {compared}, line {lineNumber - 1}\n");
+                        }
+                        else
+                        {
+                            Console.Error.Write(
+                                $"cmp: EOF on {name} after byte {compared}, in line {lineNumber}\n");
+                        }
+                    }
+                    return 1;
+                }
+
+                if (read0 == 0)
+                    return 0;
+            }
+
+            return 0;
+        }
+        finally
+        {
+            sides[0].Dispose();
+            sides[1].Dispose();
+        }
+    }
+
+    private static int ReadFull(Stream stream, byte[] buffer, int want,
+                                ref bool eof, string programName, string path)
+    {
+        int offset = 0;
+        while (offset < want)
+        {
+            int n;
+            try
+            {
+                n = stream.Read(buffer, offset, want - offset);
+            }
+            catch (IOException)
+            {
+                Console.Error.Write($"{programName}: {Quote.Shell(path)}: " +
+                                    "Input/output error\n");
+                return -1;
+            }
+            if (n <= 0)
+            {
+                eof = true;
+                break;
+            }
+            offset += n;
+        }
+        return offset;
+    }
+
+    private static int ReportFirstDifference(string programName, string file0, string file1,
+                                             long byteNumber, long lineNumber,
+                                             byte c0, byte c1, bool printBytes)
+    {
+        if (!printBytes)
+        {
+            string unit = Unicode.HardMessagesLocale ? "byte" : "char";
+            Console.Out.Write($"{file0} {file1} differ: {unit} " +
+                              $"{byteNumber}, line {lineNumber}\n");
+        }
+        else
+        {
+            Console.Out.Write($"{file0} {file1} differ: byte {byteNumber}, line {lineNumber} is " +
+                              $"{Oct(c0)} {Sprintc(c0)} {Oct(c1)} {Sprintc(c1)}\n");
+        }
+        return 1;
     }
 
     private static int OffsetWidth(long bytes, long skip0, bool regular0, long len0,

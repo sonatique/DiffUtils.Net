@@ -1,4 +1,6 @@
-﻿namespace DiffUtils;
+﻿using System.Runtime.CompilerServices;
+
+namespace DiffUtils;
 
 /// <summary>Port of GNU diff's normal.c, context.c, ed.c, util.c output paths.</summary>
 public static class OutputRoutines
@@ -163,6 +165,7 @@ public static class OutputRoutines
         }
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     public static void Output1Line(Session s, byte[] buffer, int start, int limit,
                                    string flagFormat, string? lineFlag)
     {
@@ -323,6 +326,7 @@ public static class OutputRoutines
         return true;
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     public static void PrintNormalScript(Session s, Change? script)
     {
         PrintScript(script, FindChange, h => PrintNormalHunk(s, h));
@@ -660,6 +664,7 @@ public static class OutputRoutines
         }
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private static void PrintUnidiffHunk(Session s, Change hunk)
     {
         if (AnalyzeHunk(s, hunk, out long first0, out long last0,

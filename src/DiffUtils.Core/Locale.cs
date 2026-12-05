@@ -106,11 +106,32 @@ public static class Locale
     {
         CompareInfo? ci = Collation;
         if (ci == null)
-        {
-            return Encoding.UTF8.GetBytes(a).AsSpan()
-                .SequenceCompareTo(Encoding.UTF8.GetBytes(b));
-        }
+            return CompareCodePoints(a, b);
         return ci.Compare(a, b, CompareOptions.None);
+    }
+
+    /// <summary>
+    /// UTF-8 byte order, which is code point order, unlike ordinal UTF-16 order.
+    /// </summary>
+    private static int CompareCodePoints(string a, string b)
+    {
+        int i = 0, j = 0;
+        while (i < a.Length && j < b.Length)
+        {
+            int ca = CodePointAt(a, ref i);
+            int cb = CodePointAt(b, ref j);
+            if (ca != cb)
+                return ca < cb ? -1 : 1;
+        }
+        return (a.Length - i).CompareTo(b.Length - j);
+    }
+
+    private static int CodePointAt(string s, ref int i)
+    {
+        char c = s[i++];
+        if (char.IsHighSurrogate(c) && i < s.Length && char.IsLowSurrogate(s[i]))
+            return char.ConvertToUtf32(c, s[i++]);
+        return c;
     }
 
     /// <summary>
