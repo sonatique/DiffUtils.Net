@@ -422,9 +422,11 @@ public static class Locale
                 width[b] = w < 0 ? 0 : w;
                 continue;
             }
+            // In the C locale MSYS gives C1 controls and soft hyphen no width;
+            // glibc counts every byte from 0x80 up as one column.
             width[b] = b < 0x80
                 ? (b >= 0x20 && b < 0x7f ? 1 : 0)
-                : (b < 0xa0 || b == 0xad ? 0 : 1);
+                : (OperatingSystem.IsWindows() && (b < 0xa0 || b == 0xad) ? 0 : 1);
         }
         return width;
     }

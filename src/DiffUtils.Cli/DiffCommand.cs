@@ -539,6 +539,11 @@ public static class DiffCommand
         return sb.ToString();
     }
 
+    // GNU lists --binary only where text and binary I/O differ.
+    private static readonly string BinaryHelp = OperatingSystem.IsWindows()
+        ? "      --binary                    read and write data in binary mode\n"
+        : "";
+
     private static string UsageText(string programName)
     {
         return
@@ -593,8 +598,7 @@ Mandatory arguments to long options are mandatory for short options too.
 
   -a, --text                      treat all files as text
       --strip-trailing-cr         strip trailing carriage return on input
-      --binary                    read and write data in binary mode
-
+{BinaryHelp}
   -D, --ifdef=NAME                output merged file with '#ifdef NAME' diffs
       --GTYPE-group-format=GFMT   format GTYPE input groups with GFMT
       --line-format=LFMT          format all input lines with LFMT
@@ -643,6 +647,6 @@ Exit status is 0 if inputs are the same, 1 if different, 2 if trouble.
 Report bugs to: bug-diffutils@gnu.org
 GNU diffutils home page: <https://www.gnu.org/software/diffutils/>
 General help using GNU software: <https://www.gnu.org/gethelp/>
-";
+".ReplaceLineEndings("\n");
     }
 }

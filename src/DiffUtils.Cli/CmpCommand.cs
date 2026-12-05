@@ -1043,6 +1043,6 @@ Exit status is 0 if inputs are the same, 1 if different, 2 if trouble.
 Report bugs to: bug-diffutils@gnu.org
 GNU diffutils home page: <https://www.gnu.org/software/diffutils/>
 General help using GNU software: <https://www.gnu.org/gethelp/>
-";
+".ReplaceLineEndings("\n");
     }
 }

@@ -45,6 +45,8 @@ public sealed class GetoptException : Exception
 /// </summary>
 public static class Getopt
 {
+    private static readonly bool Glibc = !OperatingSystem.IsWindows();
+
     public static GetoptResult Parse(string[] args, string shortSpec,
                                      IReadOnlyList<LongOption> longOptions)
     {
@@ -83,9 +85,11 @@ public static class Getopt
                 else
                     name = body;
 
-                LongOption? match = ResolveLong(name, longOptions);
+                LongOption? match = ResolveLong(arg, name, longOptions);
                 if (match == null)
-                    throw new GetoptException($"unknown option -- {name}");
+                    throw new GetoptException(Glibc
+                        ? $"unrecognized option '{arg}'"
+                        : $"unknown option -- {name}");
 
                 string? value = null;
                 result.OptionTokens.Add(arg);
@@ -126,7 +130,9 @@ public static class Getopt
             {
                 char c = arg[pos];
                 if (!shortArgs.TryGetValue(c, out ArgKind kind))
-                    throw new GetoptException($"unknown option -- {c}");
+                    throw new GetoptException(Glibc
+                        ? $"invalid option -- '{c}'"
+                        : $"unknown option -- {c}");
 
                 string? value = null;
                 pos++;
@@ -143,8 +149,9 @@ public static class Getopt
                         result.OptionTokens.Add(value);
                     }
                     else
-                        throw new GetoptException(
-                            $"option requires an argument -- {c}");
+                        throw new GetoptException(Glibc
+                            ? $"option requires an argument -- '{c}'"
+                            : $"option requires an argument -- {c}");
                 }
                 else if (kind == ArgKind.Optional && pos < arg.Length)
                 {
@@ -159,7 +166,8 @@ public static class Getopt
         return result;
     }
 
-    private static LongOption? ResolveLong(string name, IReadOnlyList<LongOption> options)
+    private static LongOption? ResolveLong(string arg, string name,
+                                           IReadOnlyList<LongOption> options)
     {
         LongOption? exact = null;
         var matches = new List<LongOption>();
@@ -177,7 +185,12 @@ public static class Getopt
         if (exact != null) return exact;
         if (matches.Count == 1) return matches[0];
         if (matches.Count > 1)
-            throw new GetoptException($"ambiguous option -- {name}");
+        {
+            throw new GetoptException(Glibc
+                ? $"option '{arg}' is ambiguous; possibilities:"
+                  + string.Concat(matches.Select(m => $" '--{m.Name}'"))
+                : $"ambiguous option -- {name}");
+        }
         return null;
     }
 
