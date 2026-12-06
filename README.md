@@ -162,6 +162,8 @@ benchmarks live under `tests/fuzz` and `tests/perf`; see `tests/README.md`.
   digits of nanosecond times in `-u`/`-c` headers are `00`.
 - A locale is used from its name even if it is not installed; glibc falls back
   to C in that case.
+- On Linux, .NET reads arguments and file names as UTF-8, so bytes that are
+  not valid UTF-8 in them are not kept.
 - Non-UTF-8 multibyte locales are supported for EUC-JP, CP932/Shift_JIS,
   GB2312, GBK, GB18030, EUC-KR and Big5. Invalid byte sequences are treated
   as one undecodable unit for display and hashing; GNU's exact behavior for

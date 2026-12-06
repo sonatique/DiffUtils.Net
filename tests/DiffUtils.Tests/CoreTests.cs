@@ -20,6 +20,12 @@ public class CoreTests
 
     private static (int Code, string Out, string Err) Run(string a, string b, Action<DiffOptions>? configure = null)
     {
+        var (code, output, errors) = RunBytes(a, b, configure);
+        return (code, Encoding.UTF8.GetString(output), Encoding.UTF8.GetString(errors));
+    }
+
+    private static (int Code, byte[] Out, byte[] Err) RunBytes(string a, string b, Action<DiffOptions>? configure = null)
+    {
         var options = new DiffOptions { Style = OutputStyle.Normal, Context = 3, Tabsize = 8, Width = 130 };
         configure?.Invoke(options);
         options.Complete();
@@ -34,7 +40,7 @@ public class CoreTests
         session.Out.Flush();
         session.Err.Flush();
         session.FlushMessages();
-        return (code, Encoding.UTF8.GetString(output.ToArray()), Encoding.UTF8.GetString(errors.ToArray()));
+        return (code, output.ToArray(), errors.ToArray());
     }
 
     [Fact]
@@ -168,6 +174,25 @@ public class CoreTests
         using (Host.Use(Settings(fs, "C")))
             Assert.False(Locale.Utf8);
         Assert.True(Locale.Utf8);
+    }
+
+    [Fact]
+    public void FileNamesKeepTheirBytesUnderGlibcAndUseTheLocaleCodesetUnderMsys()
+    {
+        var fs = new MemoryFileSystem().File("/\u65E5 \u8A9E.txt", "x\n").File("/b", "x\n");
+        Encoding latin1 = Encoding.Latin1;
+
+        // The UTF-8 bytes of the name, read as EUC-JP, as GNU 3.12 on Linux prints them.
+        using (Host.Use(Settings(fs, "ja_JP") with { Flavor = Flavor.Glibc }))
+            Assert.Equal(
+                "Files '/'$'\\346\\227\\245'' \xE8\xAA'$'\\236''.txt' and /b are identical\n",
+                latin1.GetString(RunBytes("/\u65E5 \u8A9E.txt", "/b", o => o.ReportIdenticalFiles = true).Out));
+
+        // MSYS converts the name to EUC-JP, where it is printable.
+        using (Host.Use(Settings(fs, "ja_JP") with { Flavor = Flavor.Msys }))
+            Assert.Equal(
+                "Files '/\xC6\xFC \xB8\xEC.txt' and /b are identical\n",
+                latin1.GetString(RunBytes("/\u65E5 \u8A9E.txt", "/b", o => o.ReportIdenticalFiles = true).Out));
     }
 
     [Fact]

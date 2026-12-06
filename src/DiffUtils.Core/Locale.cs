@@ -30,6 +30,9 @@ public static class Locale
     public static int DisplayWidth(byte b) => State.DisplayWidth(b);
     public static byte ToLower(byte b) => State.ToLower(b);
     public static byte[] Encode(string s) => State.Encode(s);
+    public static byte[] EncodeCharset(string s) => State.EncodeCharset(s);
+    public static bool KeepsBytes => State.KeepsBytes;
+    public static char RawByte(byte b) => LocaleState.RawByte(b);
     public static string PatternText(string s) => State.PatternText(s);
     public static string DecodeLine(ReadOnlySpan<byte> line) => State.DecodeLine(line);
     public static Mcel ScanEncoded(ReadOnlySpan<byte> data, int pos) => State.ScanEncoded(data, pos);
@@ -470,8 +473,52 @@ internal sealed class LocaleState
 
     public byte ToLower(byte b) => Lower[b];
 
+    /// <summary>
+    /// The bytes of a string: its UTF-8 form for glibc, where arguments and
+    /// file names reach the program as the bytes they had, with
+    /// <see cref="RawByte"/> characters standing for single bytes; its
+    /// LC_CTYPE encoding for MSYS, which converts them to the locale codeset.
+    /// </summary>
+    public byte[] Encode(string s) =>
+        _settings.Flavor == Flavor.Glibc ? RawEncode(s) : EncodeCharset(s);
+
+    public bool KeepsBytes => _settings.Flavor == Flavor.Glibc && (Multibyte != null || HasSbcs);
+
+    public static char RawByte(byte b) => b < 0x80 ? (char)b : (char)(0xDC00 | b);
+
+    private static byte[] RawEncode(string s)
+    {
+        if (s.AsSpan().IndexOfAnyInRange('\uDC80', '\uDCFF') < 0)
+            return Encoding.UTF8.GetBytes(s);
+
+        var bytes = new List<byte>(s.Length);
+        Span<byte> buffer = stackalloc byte[4];
+        for (int i = 0; i < s.Length; i++)
+        {
+            char c = s[i];
+            int n;
+            if (char.IsHighSurrogate(c) && i + 1 < s.Length && char.IsLowSurrogate(s[i + 1]))
+            {
+                n = Encoding.UTF8.GetBytes(s.AsSpan(i, 2), buffer);
+                i++;
+            }
+            else if (c is >= '\uDC80' and <= '\uDCFF')
+            {
+                bytes.Add((byte)c);
+                continue;
+            }
+            else
+            {
+                n = Encoding.UTF8.GetBytes(s.AsSpan(i, 1), buffer);
+            }
+            for (int k = 0; k < n; k++)
+                bytes.Add(buffer[k]);
+        }
+        return bytes.ToArray();
+    }
+
     /// <summary>Encode text in the LC_CTYPE codeset (UTF-8 for C).</summary>
-    public byte[] Encode(string s)
+    public byte[] EncodeCharset(string s)
     {
         if (Multibyte != null)
             return Multibyte.GetBytes(s);
@@ -498,8 +545,10 @@ internal sealed class LocaleState
     /// </summary>
     public string PatternText(string s)
     {
-        if (Utf8 || Multibyte != null)
+        if (Utf8)
             return s;
+        if (Multibyte != null)
+            return _settings.Flavor == Flavor.Glibc ? Multibyte.GetString(Encode(s)) : s;
         byte[] bytes = HasSbcs ? Encode(s) : Encoding.UTF8.GetBytes(s);
         return Encoding.Latin1.GetString(bytes);
     }

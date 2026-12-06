@@ -698,7 +698,7 @@ public sealed class GnuRegex
 
     // Outside multibyte locales the pattern holds one character per byte.
     private static int ByteLength(string s)
-        => Locale.IsUnicodeText ? Locale.Encode(s).Length : s.Length;
+        => Locale.IsUnicodeText ? Locale.EncodeCharset(s).Length : s.Length;
 
     private static int CollatingValue(Element element)
     {

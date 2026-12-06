@@ -49,8 +49,7 @@ public static class ByteUtil
 
 public static class Quote
 {
-    // GNU sees argument bytes, not UTF-16, so quote over their form in the
-    // current LC_CTYPE codeset.
+    // GNU sees argument bytes, not UTF-16, so quote over those bytes.
     private static byte[] Bytes(string s) => DiffUtils.Locale.Encode(s);
 
     /// <summary>
@@ -70,6 +69,19 @@ public static class Quote
         // C/ASCII: the bytes are the UTF-8 transport form and never print.
         Mcel c = Unicode.Scan(b, i, b.Length);
         return (c.Len, false, 0);
+    }
+
+    private static void AppendPrintable(StringBuilder sb, byte[] b, int i, int len, int ch)
+    {
+        if (DiffUtils.Locale.KeepsBytes)
+        {
+            for (int k = 0; k < len; k++)
+                sb.Append(DiffUtils.Locale.RawByte(b[i + k]));
+        }
+        else
+        {
+            sb.Append(char.ConvertFromUtf32(ch));
+        }
     }
 
     private static bool IsShellSafe(byte c) =>
@@ -209,7 +221,7 @@ public static class Quote
                 if (print)
                 {
                     EndEsc(false);
-                    sb.Append(char.ConvertFromUtf32(ch));
+                    AppendPrintable(sb, b, i, len, ch);
                 }
                 else
                 {
@@ -330,7 +342,7 @@ public static class Quote
             {
                 var (len, print, ch) = High(b, i);
                 if (print)
-                    sb.Append(char.ConvertFromUtf32(ch));
+                    AppendPrintable(sb, b, i, len, ch);
                 else
                     for (int k = 0; k < len; k++)
                         AppendOctal(sb, b[i + k]);
@@ -367,7 +379,7 @@ public static class Quote
                 {
                     if (ch == 0x2019)
                         sb.Append('\\');
-                    sb.Append(char.ConvertFromUtf32(ch));
+                    AppendPrintable(sb, b, i, len, ch);
                 }
                 else
                 {
