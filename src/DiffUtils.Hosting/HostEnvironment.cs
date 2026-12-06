@@ -19,7 +19,7 @@ public static class HostEnvironment
         {
             Flavor = OperatingSystem.IsWindows() ? Flavor.Msys : Flavor.Glibc,
             Locale = locale,
-            UtcOffset = UtcOffset(),
+            UtcOffset = LazyUtcOffset(),
             PosixlyCorrect = Environment.GetEnvironmentVariable("POSIXLY_CORRECT") != null,
             OutputIsTerminal = !Console.IsOutputRedirected,
             FileSystem = SystemFileSystem.Instance,
@@ -27,7 +27,7 @@ public static class HostEnvironment
         };
     }
 
-    private static CompareInfo? Collation(string collate)
+    internal static CompareInfo? Collation(string collate)
     {
         if (collate is "C" or "POSIX" || collate.StartsWith("C.", StringComparison.Ordinal))
             return null;
@@ -77,49 +77,48 @@ public static class HostEnvironment
         return null;
     }
 
-    private static readonly string[] UtcNames = { "UTC", "GMT", "UCT", "Z" };
-
-    // .NET does not read POSIX offset forms of TZ such as UTC+1 or -0500.
-    private static Func<DateTime, TimeSpan> UtcOffset()
+    private static Func<DateTime, TimeSpan> LazyUtcOffset()
     {
-        if (TryFixedOffset(Environment.GetEnvironmentVariable("TZ"), out int minutes))
-        {
-            var offset = TimeSpan.FromMinutes(minutes);
-            return _ => offset;
-        }
-        TimeZoneInfo zone = TimeZoneInfo.Local;
-        return utc => zone.GetUtcOffset(utc);
+        var offset = new Lazy<Func<DateTime, TimeSpan>>(UtcOffset);
+        return utc => offset.Value(utc);
     }
 
-    private static bool TryFixedOffset(string? tz, out int minutes)
+    // .NET reads TZ only as a zone name, not as a POSIX string such as UTC+1.
+    private static Func<DateTime, TimeSpan> UtcOffset()
     {
-        minutes = 0;
-        if (string.IsNullOrEmpty(tz)) return false;
-        tz = tz.Trim();
-        if (tz.Length >= 3 && tz[0] == ':') tz = tz[1..];
+        string? tz = Environment.GetEnvironmentVariable("TZ");
+        if (tz == null)
+            return LocalOffset(TimeZoneInfo.Local);
 
-        foreach (string u in UtcNames)
-            if (string.Equals(tz, u, StringComparison.OrdinalIgnoreCase)) return true;
+        // Like glibc: a zone file first, then a POSIX string; a missing file
+        // named with a leading colon is UTC.
+        bool fileOnly = tz.StartsWith(':');
+        if (Zone(fileOnly ? tz[1..] : tz) is { } zone)
+            return LocalOffset(zone);
+        if (fileOnly)
+            return _ => TimeSpan.Zero;
+        return PosixTimeZone.Parse(tz).Offset;
+    }
 
-        string s = tz;
-        if (s.StartsWith("UTC", StringComparison.OrdinalIgnoreCase) ||
-            s.StartsWith("GMT", StringComparison.OrdinalIgnoreCase))
-            s = s[3..];
-        if (s.Length < 2) return false;
-        int sign;
-        if (s[0] == '+') sign = 1;
-        else if (s[0] == '-') sign = -1;
-        else return false;
-        s = s[1..];
-        string[] parts = s.Split(':');
-        if (!int.TryParse(parts[0], NumberStyles.None, CultureInfo.InvariantCulture, out int h))
-            return false;
-        int m = 0;
-        if (parts.Length > 1 &&
-            !int.TryParse(parts[1], NumberStyles.None, CultureInfo.InvariantCulture, out m))
-            return false;
-        // POSIX TZ offsets are west-positive, e.g. TZ=UTC+1 means UTC-1.
-        minutes = -sign * (h * 60 + m);
-        return true;
+    private static Func<DateTime, TimeSpan> LocalOffset(TimeZoneInfo zone) => utc => zone.GetUtcOffset(utc);
+
+    private static TimeZoneInfo? Zone(string name)
+    {
+        if (name.Length == 0)
+            return null;
+        if (!OperatingSystem.IsWindows())
+        {
+            // TimeZoneInfo.Local reads the same TZ, including absolute paths.
+            string dir = Environment.GetEnvironmentVariable("TZDIR") is { Length: > 0 } d ? d : "/usr/share/zoneinfo";
+            return File.Exists(Path.IsPathRooted(name) ? name : Path.Combine(dir, name)) ? TimeZoneInfo.Local : null;
+        }
+        try
+        {
+            return TimeZoneInfo.FindSystemTimeZoneById(name);
+        }
+        catch (Exception ex) when (ex is TimeZoneNotFoundException or InvalidTimeZoneException)
+        {
+            return null;
+        }
     }
 }

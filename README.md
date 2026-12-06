@@ -160,6 +160,9 @@ benchmarks live under `tests/fuzz` and `tests/perf`; see `tests/README.md`.
   rather than MSYS's POSIX layer.
 - File times have the 100 ns resolution of .NET, so on Linux the last two
   digits of nanosecond times in `-u`/`-c` headers are `00`.
+- A `TZ` value with daylight saving time but no rules, such as `CET-1CEST`,
+  follows the US rules; glibc takes the rules from its `posixrules` file
+  when it has one.
 - A locale is used from its name even if it is not installed; glibc falls back
   to C in that case.
 - On Linux, .NET reads arguments and file names as UTF-8, so bytes that are
