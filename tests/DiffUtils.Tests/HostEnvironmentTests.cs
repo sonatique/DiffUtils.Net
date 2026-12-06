@@ -58,4 +58,17 @@ public class HostEnvironmentTests
     {
         Assert.Equal(culture, HostEnvironment.Collation(collate)?.Name);
     }
+
+    [Fact]
+    public void DevNullIsAnEmptyDeviceOnWindows()
+    {
+        if (!OperatingSystem.IsWindows())
+            return;
+
+        FileResult<FileStatus> status = SystemFileSystem.Instance.Status("/dev/null", true);
+        FileResult<Stream> stream = SystemFileSystem.Instance.OpenRead("/dev/null");
+
+        Assert.Equal(FileKind.CharacterSpecial, status.Value!.Kind);
+        Assert.Equal(-1, stream.Value!.ReadByte());
+    }
 }

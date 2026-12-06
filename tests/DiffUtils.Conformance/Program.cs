@@ -546,6 +546,12 @@ public static class Program
         yield return new("diff stdin right", "diff", new[] { a, "-" },
             Stdin: Encoding.Latin1.GetBytes("one\nTWO\nthree\nfive\nsix\n"));
         yield return new("diff stdin both", "diff", new[] { "-", "-" }, Stdin: new byte[] { 1, 2, 3 });
+        yield return new("diff /dev/null left", "diff", new[] { "/dev/null", b });
+        yield return new("diff /dev/null right", "diff", new[] { a, "/dev/null" });
+        yield return new("diff -s /dev/null twice", "diff", new[] { "-s", "/dev/null", "/dev/null" });
+        yield return new("diff -q /dev/null", "diff", new[] { "-q", "/dev/null", b });
+        yield return new("diff /dev/stdin", "diff", new[] { "/dev/stdin", b },
+            Stdin: Encoding.Latin1.GetBytes("one\ntwo\nthree\nfour\n"));
 
         // --- diff: diagnostics ----------------------------------------
         yield return new("diff no operands", "diff", Array.Empty<string>());

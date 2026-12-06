@@ -5,8 +5,24 @@ public sealed class SystemFileSystem : IFileSystem
 {
     public static SystemFileSystem Instance { get; } = new();
 
+    private const string DevNull = "/dev/null";
+
+    // MSYS provides this device; Windows has no such path.
+    private static bool IsDevice(string path, string device) =>
+        OperatingSystem.IsWindows() && path == device;
+
+    // Cygwin reports the current time, in whole seconds, as a device's mtime.
+    private static DateTime DeviceTime()
+    {
+        DateTime now = DateTime.UtcNow;
+        return now.AddTicks(-(now.Ticks % TimeSpan.TicksPerSecond));
+    }
+
     public FileResult<FileStatus> Status(string path, bool followLinks)
     {
+        if (IsDevice(path, DevNull))
+            return new FileStatus(FileKind.CharacterSpecial, 0, DeviceTime());
+
         try
         {
             if (!followLinks && IsReparsePoint(path))
@@ -79,6 +95,9 @@ public sealed class SystemFileSystem : IFileSystem
 
     public FileResult<Stream> OpenRead(string path)
     {
+        if (IsDevice(path, DevNull))
+            return Stream.Null;
+
         try
         {
             return new ErrorStream(new FileStream(path, FileMode.Open, FileAccess.Read,

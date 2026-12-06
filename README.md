@@ -147,9 +147,8 @@ benchmarks live under `tests/fuzz` and `tests/perf`; see `tests/README.md`.
 - Non-C `LC_COLLATE` uses the platform collation (NLS on Windows, ICU
   elsewhere), so exotic ordering and tailorings can differ from a particular
   libc.
-- The native process cannot resolve MSYS special paths such as `/dev/null` or
-  `/dev/stdin`; Windows device names are likewise outside the POSIX path
-  layer.
+- On Windows, `diff` maps `/dev/null` as MSYS does; `cmp`, `diff3` and `sdiff`
+  do not. Other MSYS special paths, such as `/dev/stdin`, are not mapped.
 - `diff3`/`sdiff` always use the internal diff; `--diff-program` is accepted
   but not executed.
 - `cmp` treats a redirected Windows stdin as non-seekable, so overflowed skips
