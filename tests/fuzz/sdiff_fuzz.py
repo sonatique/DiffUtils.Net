@@ -19,7 +19,7 @@ def gen():
     data = "\n".join(lines)
     if lines and rand.random() < 0.8: data += "\n"
     return data.encode("utf-8")
-def norm(x): return x.replace(b"/usr/bin/sdiff", b"sdiff").replace(b"sdiff.exe", b"sdiff")
+def norm(x): return common.clean(x.replace(b"/usr/bin/sdiff", b"sdiff").replace(b"sdiff.exe", b"sdiff"))
 fails = 0; cases = 0
 for i in range(180):
     A = gen(); B = gen() if rand.random() < 0.9 else A

@@ -12,7 +12,7 @@ miss = os.path.join(t,"nope")
 out = os.path.join(t,"out")
 
 def norm(x):
-    return (x.replace(b"/usr/bin/diff3", b"diff3").replace(b"diff3.exe", b"diff3")
+    return common.clean(x.replace(b"/usr/bin/diff3", b"diff3").replace(b"diff3.exe", b"diff3")
              .replace(b"/usr/bin/sdiff", b"sdiff").replace(b"sdiff.exe", b"sdiff")
              .replace(b"/usr/bin/diff", b"diff").replace(b"diff.exe", b"diff")
              .replace(b"/usr/bin/cmp", b"cmp").replace(b"cmp.exe", b"cmp"))

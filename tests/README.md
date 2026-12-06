@@ -47,8 +47,16 @@ per-case locales and reports stdout, stderr and exit-code differences. It
 fails when no case runs, for example when the oracle directory is wrong.
 
 On Linux, point `DIFFUTILS_ORACLE` at the `bin` directory of a GNU diffutils
-3.12 build (`./configure --prefix=...; make install`), as CI does.
-Distribution packages are often an older release whose messages differ.
+3.12 build. Distribution packages are often an older release whose messages
+differ. CI builds one with:
+
+```sh
+tools/build_oracle.sh gnu
+export DIFFUTILS_ORACLE=$PWD/gnu/bin
+```
+
+The multibyte fuzzer also needs its locales, which most Linux systems do not
+have. `sudo tools/gen_test_locales.sh` generates them.
 
 ## Performance
 
@@ -63,3 +71,8 @@ python tests\perf\bench.py
 
 Use the Release build, or the ReadyToRun/NativeAOT publish output, for
 meaningful numbers.
+
+`tests/perf/regress.py BASE_EXE NEW_EXE` compares two builds of `diffutils`
+on the same machine and fails when the new one is more than 15% slower in a
+case. CI runs it against the base of a pull request, or the fork point from
+`main`.

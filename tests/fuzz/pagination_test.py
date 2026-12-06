@@ -10,7 +10,7 @@ def norm(x):
     x = x.replace(b"/usr/bin/diff", b"diff").replace(b"diff.exe", b"diff")
     # normalize the pr header timestamp (runs may straddle a minute)
     x = re.sub(rb"\d{4}-\d\d-\d\d \d\d:\d\d", b"<DATE>", x)
-    return x
+    return common.clean(x)
 
 def run(exe, args, our, stdin=b"", cwd=None):
     p = subprocess.run([exe] + (["diff"] if our else []) + args, input=stdin,

@@ -8,7 +8,7 @@ pa=os.path.join(t,"a"); pb=os.path.join(t,"b")
 def norm(x):
     x=x.replace(b"/usr/bin/diff",b"diff").replace(b"diff.exe",b"diff")
     x=re.sub(rb"(?m)^\d{4}-\d\d-\d\d \d\d:\d\d",b"<DATE>",x)
-    return x
+    return common.clean(x)
 random.seed(20261204)
 alphabet=[b"a",b"b",b"x",b"Z",b" ",b"\t",b"\r",b"\x0c",b"\x07",b"\xff",b"#",b"|",b"\\"]
 words=[b"int",b"main",b"{",b"}",b"return",b"void",b"foo",b"bar"]

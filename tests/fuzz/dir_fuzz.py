@@ -8,7 +8,7 @@ shutil.rmtree(root, ignore_errors=True); os.makedirs(root)
 L = os.path.join(root,"L"); R = os.path.join(root,"R")
 
 def norm(x):
-    return x.replace(b"/usr/bin/diff", b"diff").replace(b"diff.exe", b"diff")
+    return common.clean(x.replace(b"/usr/bin/diff", b"diff").replace(b"diff.exe", b"diff"))
 
 def run(exe,args,our):
     p=subprocess.run([exe]+(["diff"] if our else [])+args,stdout=subprocess.PIPE,

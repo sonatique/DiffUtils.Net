@@ -8,7 +8,7 @@ shutil.rmtree(t, ignore_errors=True); os.makedirs(t, exist_ok=True)
 a = os.path.join(t,"a"); b = os.path.join(t,"b")
 
 def norm(x):
-    return x.replace(b"/usr/bin/cmp", b"cmp").replace(b"cmp.exe", b"cmp")
+    return common.clean(x.replace(b"/usr/bin/cmp", b"cmp").replace(b"cmp.exe", b"cmp"))
 
 def run(exe, args, our, stdin=b""):
     p = subprocess.run([exe]+(["cmp"] if our else [])+args, input=stdin,
@@ -35,9 +35,9 @@ def check(tag,args,stdin=b""):
 
 for i in range(60):
     la=random.randint(0,20); lb=random.randint(0,20)
-    common=bytes(random.randrange(256) for _ in range(random.randint(0,min(la,lb))))
-    da=common+bytes(random.randrange(256) for _ in range(la-len(common)))
-    db=common+bytes(random.randrange(256) for _ in range(lb-len(common)))
+    shared=bytes(random.randrange(256) for _ in range(random.randint(0,min(la,lb))))
+    da=shared+bytes(random.randrange(256) for _ in range(la-len(shared)))
+    db=shared+bytes(random.randrange(256) for _ in range(lb-len(shared)))
     if random.random()<0.5:
         db=da
     open(a,"wb").write(da); open(b,"wb").write(db)

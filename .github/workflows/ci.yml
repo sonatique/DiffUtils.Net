@@ -46,6 +46,20 @@ jobs:
         with:
           dotnet-version: 9.0.x
 
+      - name: Generated glibc classes are current
+        run: |
+          ucd="$RUNNER_TEMP/ucd"
+          mkdir -p "$ucd"
+          for f in UnicodeData.txt DerivedCoreProperties.txt; do
+            curl -fsSL -o "$ucd/$f" "https://www.unicode.org/Public/15.1.0/ucd/$f"
+          done
+          (cd "$ucd" && sha256sum -c) <<'EOF'
+          2fc713e6a31a87c4850a37fe2caffa4218180fadb5de86b43a143ddb4581fb86  UnicodeData.txt
+          f55d0db69123431a7317868725b1fcbf1eab6b265d756d1bd7f0f6d9f9ee108b  DerivedCoreProperties.txt
+          EOF
+          python3 tools/gen_glibc_classes.py "$ucd"
+          git diff --exit-code src/DiffUtils.Core/GlibcClasses.g.cs
+
       - name: Build
         run: dotnet build DiffUtils.slnx -c Release
 
@@ -53,18 +67,19 @@ jobs:
         run: dotnet test tests/DiffUtils.Tests -c Release --no-build
 
       - name: Build GNU diffutils 3.12 oracle
-        run: |
-          curl -fsSL https://ftp.gnu.org/gnu/diffutils/diffutils-3.12.tar.xz | tar -xJ -C "$RUNNER_TEMP"
-          cd "$RUNNER_TEMP/diffutils-3.12"
-          ./configure --prefix="$GITHUB_WORKSPACE/gnu" --quiet
-          make -j"$(nproc)" --silent
-          make install --silent
+        run: tools/build_oracle.sh "$GITHUB_WORKSPACE/gnu"
+
+      - name: Generate test locales
+        run: sudo tools/gen_test_locales.sh
 
       - name: Oracle version
         run: '"$DIFFUTILS_ORACLE/diff" --version | head -n 1'
 
       - name: Conformance
         run: dotnet run --project tests/DiffUtils.Conformance -c Release
+
+      - name: Differential fuzzers
+        run: python3 tests/fuzz/run_all.py
 
       - name: Smoke test
         run: |
@@ -76,3 +91,66 @@ jobs:
           set -e
           test "$code" -eq 1
           grep -q '^--- ' /tmp/out
+
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 9.0.x
+
+      - name: Build
+        run: dotnet build DiffUtils.slnx -c Release
+
+      - name: Unit tests
+        run: dotnet test tests/DiffUtils.Tests -c Release --no-build
+
+      - name: Smoke test
+        run: |
+          printf 'one\n' > "$RUNNER_TEMP/a"
+          printf 'two\n' > "$RUNNER_TEMP/b"
+          set +e
+          src/DiffUtils.Cli/bin/Release/net9.0/diffutils diff -u "$RUNNER_TEMP/a" "$RUNNER_TEMP/b" > "$RUNNER_TEMP/out"
+          code=$?
+          set -e
+          cat "$RUNNER_TEMP/out"
+          test "$code" -eq 1
+          grep -q '^-one$' "$RUNNER_TEMP/out"
+          grep -q '^+two$' "$RUNNER_TEMP/out"
+          src/DiffUtils.Cli/bin/Release/net9.0/cmp "$RUNNER_TEMP/a" "$RUNNER_TEMP/a"
+
+  performance:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 9.0.x
+
+      - name: Build this commit and its base
+        env:
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          base="$PR_BASE"
+          if [ -z "$base" ]; then
+            base=$(git merge-base HEAD origin/main)
+            if [ "$base" = "$(git rev-parse HEAD)" ]; then
+              base=$(git rev-parse HEAD~1)
+            fi
+          fi
+          echo "base: $(git log --oneline -1 "$base")"
+          git worktree add --detach "$RUNNER_TEMP/base" "$base"
+          dotnet build src/DiffUtils.Cli -c Release
+          dotnet build "$RUNNER_TEMP/base/src/DiffUtils.Cli" -c Release
+
+      - name: Compare speed with the base
+        run: |
+          python3 tests/perf/regress.py \
+            "$RUNNER_TEMP/base/src/DiffUtils.Cli/bin/Release/net9.0/diffutils" \
+            src/DiffUtils.Cli/bin/Release/net9.0/diffutils
+

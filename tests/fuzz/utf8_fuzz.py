@@ -34,7 +34,7 @@ def gen():
 def norm(x):
     x=x.replace(b"/usr/bin/diff",b"diff").replace(b"diff.exe",b"diff")
     x=re.sub(rb"(?m)^\d{4}-\d\d-\d\d \d\d:\d\d",b"<DATE>",x)
-    return x
+    return common.clean(x)
 optsets=[[],["-u"],["-c"],["-e"],["-n"],["-q"],["-s"],["-y"],["-y","-W","40"],
          ["-y","-W","60"],["-y","--left-column"],["-y","--suppress-common-lines"],
          ["-t","-u"],["-t","-c"],["-t"],["-i"],["-w"],["-b"],["-Z"],["-E"],

@@ -158,6 +158,10 @@ benchmarks live under `tests/fuzz` and `tests/perf`; see `tests/README.md`.
 - Path names whose final component ends in a dot or space, and `.`/`..`
   components after a regular file, follow the host platform's path rules
   rather than MSYS's POSIX layer.
+- File times have the 100 ns resolution of .NET, so on Linux the last two
+  digits of nanosecond times in `-u`/`-c` headers are `00`.
+- A locale is used from its name even if it is not installed; glibc falls back
+  to C in that case.
 - Non-UTF-8 multibyte locales are supported for EUC-JP, CP932/Shift_JIS,
   GB2312, GBK, GB18030, EUC-KR and Big5. Invalid byte sequences are treated
   as one undecodable unit for display and hashing; GNU's exact behavior for

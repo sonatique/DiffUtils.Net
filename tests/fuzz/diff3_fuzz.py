@@ -18,7 +18,7 @@ def gen():
         out = bytes(rand.randrange(256) for _ in range(rand.randint(0,30)))
     return out
 def norm(x):
-    return (x.replace(b"/usr/bin/diff3", b"diff3").replace(b"diff3.exe", b"diff3")
+    return common.clean(x.replace(b"/usr/bin/diff3", b"diff3").replace(b"diff3.exe", b"diff3")
              .replace(b"/usr/bin/diff", b"diff").replace(b"diff.exe", b"diff"))
 styles = [[],["-A"],["-E"],["-e"],["-x"],["-X"],["-3"],["-m"],["-A","-m"],["-E","-m"],
           ["-3","-m"],["-x","-m"],["-X","-m"],["-e","-i"],["-i","-m"],["-T"],["-a","-m"],["-a"]]

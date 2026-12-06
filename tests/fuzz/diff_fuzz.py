@@ -9,7 +9,7 @@ shutil.rmtree(t, ignore_errors=True)
 os.makedirs(t, exist_ok=True)
 
 def norm(b):
-    return b.replace(b"/usr/bin/diff", b"diff").replace(b"diff.exe", b"diff")
+    return common.clean(b.replace(b"/usr/bin/diff", b"diff").replace(b"diff.exe", b"diff"))
 
 def run(exe, args, our, stdin=b""):
     p = subprocess.run([exe] + (["diff"] if our else []) + args,

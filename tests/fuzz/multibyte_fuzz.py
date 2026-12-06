@@ -27,7 +27,7 @@ ascii_pool = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
 
 
 def norm(x):
-    return x.replace(b"/usr/bin/diff", b"diff").replace(b"diff.exe", b"diff")
+    return common.clean(x.replace(b"/usr/bin/diff", b"diff").replace(b"diff.exe", b"diff"))
 
 
 def gen(pool):

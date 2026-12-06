@@ -9,7 +9,7 @@ pa = os.path.join(t, "a"); pb = os.path.join(t, "b")
 open(pa, "wb").write(b"0123456789abcdef"); open(pb, "wb").write(b"0123456789abXdef")
 
 def norm(x):
-    return x.replace(b"/usr/bin/cmp", b"cmp").replace(b"cmp.exe", b"cmp")
+    return common.clean(x.replace(b"/usr/bin/cmp", b"cmp").replace(b"cmp.exe", b"cmp"))
 
 vals = [
  "0x1K","0x1KB","0x1KiB","0XfF:2","0x:2","0:","00:1","0K","0KB","00K","0x0K",

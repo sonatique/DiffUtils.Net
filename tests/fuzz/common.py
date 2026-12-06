@@ -1,4 +1,5 @@
 ﻿import os
+import re
 from pathlib import Path
 
 ORACLE = os.environ.get("DIFFUTILS_ORACLE", r"C:\Program Files\Git\usr\bin")
@@ -10,3 +11,13 @@ OURS = os.environ.get(
 
 def oracle(tool):
     return os.path.join(ORACLE, tool + _suffix)
+
+_oracle_dir = os.path.join(ORACLE, "").encode()
+_nanoseconds = re.compile(rb"(\.\d{7})\d\d(?= [+-]\d{4})")
+
+
+def clean(x):
+    """Removes what differs only in how the oracle runs: its directory in
+    program names, and the last two digits of nanosecond file times, which
+    .NET cannot read."""
+    return _nanoseconds.sub(rb"\g<1>00", x.replace(_oracle_dir, b""))
