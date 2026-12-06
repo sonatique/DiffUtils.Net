@@ -11,6 +11,9 @@ internal sealed class MemoryFileSystem : IFileSystem
         public FileError? ReadError;
     }
 
+    private byte[] _stdin = [];
+    private int _temporaryFiles;
+
     private readonly Dictionary<string, Node> _nodes = new(StringComparer.Ordinal)
     {
         ["/"] = new Node { Kind = FileKind.Directory },
@@ -27,6 +30,17 @@ internal sealed class MemoryFileSystem : IFileSystem
         };
         return this;
     }
+
+    public MemoryFileSystem Stdin(string text)
+    {
+        _stdin = System.Text.Encoding.UTF8.GetBytes(text);
+        return this;
+    }
+
+    public string? Text(string path)
+        => _nodes.TryGetValue(path, out Node? node) && node.Kind == FileKind.Regular
+            ? System.Text.Encoding.UTF8.GetString(node.Data)
+            : null;
 
     public MemoryFileSystem Directory(string path)
     {
@@ -73,7 +87,26 @@ internal sealed class MemoryFileSystem : IFileSystem
         return new MemoryStream(node.Data, writable: false);
     }
 
-    public Stream OpenStandardInput() => new MemoryStream();
+    public Stream OpenStandardInput() => new MemoryStream(_stdin, writable: false);
+
+    public FileResult<Stream> OpenWrite(string path)
+    {
+        if (_nodes.TryGetValue(path, out Node? existing) && existing.Kind == FileKind.Directory)
+            return new FileError(FileErrorKind.IsDirectory, "Is a directory");
+        Parent(path);
+        var node = new Node { Kind = FileKind.Regular };
+        _nodes[path] = node;
+        return new WriteStream(node);
+    }
+
+    public FileResult<(string Path, Stream Stream)> CreateTemporaryFile(string prefix)
+    {
+        string path = $"/tmp/{prefix}{++_temporaryFiles}";
+        FileResult<Stream> opened = OpenWrite(path);
+        return (path, opened.Value!);
+    }
+
+    public void Delete(string path) => _nodes.Remove(path);
 
     public FileResult<string[]> ListDirectory(string path)
     {
@@ -98,6 +131,17 @@ internal sealed class MemoryFileSystem : IFileSystem
     public string FileName(string path) => path[(path.LastIndexOf('/') + 1)..];
 
     public string Join(string directory, string name) => directory.TrimEnd('/') + "/" + name;
+
+    private sealed class WriteStream(Node node) : MemoryStream
+    {
+        public override void Flush() => node.Data = ToArray();
+
+        protected override void Dispose(bool disposing)
+        {
+            node.Data = ToArray();
+            base.Dispose(disposing);
+        }
+    }
 
     private sealed class FailingStream(FileError error) : MemoryStream
     {

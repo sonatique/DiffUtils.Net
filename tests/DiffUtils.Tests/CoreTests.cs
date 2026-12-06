@@ -226,4 +226,19 @@ public class CoreTests
         Assert.Equal(1, code);
         Assert.Contains("-x\n+y\n", Encoding.UTF8.GetString(output.ToArray()));
     }
+
+    [Fact]
+    public void SettingsGivenToAStreamCallApplyToThatCallOnly()
+    {
+        using var scope = Host.Use(new HostSettings());
+        using var a = new MemoryStream("x\n"u8.ToArray());
+        using var b = new MemoryStream("y\n"u8.ToArray());
+        using var output = new MemoryStream();
+
+        int code = DiffEngine.Diff2Streams(a, b, output, settings: new HostSettings { Clock = new FixedClock(Time) });
+
+        Assert.Equal(1, code);
+        Assert.Contains("\t2024-07-01 12:34:56.123", Encoding.UTF8.GetString(output.ToArray()));
+        Assert.Same(TimeProvider.System, Host.Settings.Clock);
+    }
 }

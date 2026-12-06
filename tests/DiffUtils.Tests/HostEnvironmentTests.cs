@@ -71,4 +71,40 @@ public class HostEnvironmentTests
         Assert.Equal(FileKind.CharacterSpecial, status.Value!.Kind);
         Assert.Equal(-1, stream.Value!.ReadByte());
     }
+
+    [Fact]
+    public void AFileNamedAsADirectoryIsNotADirectory()
+    {
+        string path = Path.GetTempFileName();
+        try
+        {
+            FileResult<FileStatus> status = SystemFileSystem.Instance.Status(path + Path.DirectorySeparatorChar, true);
+
+            Assert.Equal(FileErrorKind.NotDirectory, status.Error?.Kind);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public void TemporaryFilesAreNewAndWritable()
+    {
+        var created = SystemFileSystem.Instance.CreateTemporaryFile("test");
+        string path = created.Value.Path;
+        try
+        {
+            using (created.Value.Stream)
+                created.Value.Stream.Write("x"u8);
+
+            Assert.StartsWith("test", Path.GetFileName(path));
+            Assert.Equal("x", File.ReadAllText(path));
+        }
+        finally
+        {
+            SystemFileSystem.Instance.Delete(path);
+        }
+        Assert.False(File.Exists(path));
+    }
 }

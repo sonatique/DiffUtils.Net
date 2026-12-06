@@ -1,9 +1,7 @@
-﻿using System.ComponentModel;
-using System.Diagnostics;
-using System.Globalization;
+﻿using System.Globalization;
 using System.Text;
 
-namespace DiffUtils.Cli;
+namespace DiffUtils;
 
 /// <summary>Port of GNU sdiff 3.12.</summary>
 public static class SdiffCommand
@@ -43,15 +41,21 @@ public static class SdiffCommand
         new("width", ArgKind.Required, "w"),
     };
 
-    public static int Run(string programName, string[] args)
-        => Run(programName, args, null, null);
+    /// <summary>
+    /// Runs sdiff with ARGS and returns its exit status. With -o, the user's
+    /// choices are read from standard input, as
+    /// <see cref="IFileSystem.OpenStandardInput"/> gives it.
+    /// </summary>
+    public static int Run(string programName, string[] args, Stream stdout, Stream stderr,
+                          HostSettings? settings = null)
+        => CommandStreams.Run(programName, stdout, stderr, io => Execute(programName, args, io), settings);
 
-    public static int Run(string programName, string[] args, Stream? stdout, Stream? stderr)
+    private static int Execute(string programName, string[] args, CommandStreams io)
     {
-        Stream outStream = stdout ?? StandardOutput.Open();
-        Stream errStream = stderr ?? Console.OpenStandardError();
-        var outw = new Output(outStream);
-        var errw = new Output(errStream);
+        Stream outStream = io.Out.Stream;
+        Stream errStream = io.Err.Stream;
+        var outw = io.Out;
+        var errw = io.Err;
 
         string diffProgram = "diff";
         string? output = null;
@@ -154,7 +158,8 @@ public static class SdiffCommand
     {
         try
         {
-            return DiffCommand.Run(diffName, diffArgs.ToArray(), stdout, stderr);
+            return DiffCommand.Execute(diffName, diffArgs.ToArray(),
+                                       new CommandStreams(stdout, stderr), outputIsPipe: true);
         }
         catch (UsageException ex)
         {
@@ -179,8 +184,8 @@ public static class SdiffCommand
                                 string arg0, string arg1, bool suppressCommonLines,
                                 Output outw, Output errw, Stream outStream)
     {
-        bool leftdir = Directory.Exists(arg0);
-        bool rightdir = Directory.Exists(arg1);
+        bool leftdir = IsDirectory(arg0);
+        bool rightdir = IsDirectory(arg1);
 
         if (leftdir && rightdir)
             throw new FatalException("both files to be compared are directories");
@@ -191,9 +196,9 @@ public static class SdiffCommand
         Stream? left = null, right = null, outfile = null;
         try
         {
-            left = OpenRead(lname, errw);
-            right = OpenRead(rname, errw);
-            outfile = OpenWrite(output, errw);
+            left = OpenRead(lname);
+            right = OpenRead(rname);
+            outfile = OpenWrite(output);
 
             diffArgs.Add("--sdiff-merge-assist");
             diffArgs.Add("--");
@@ -273,51 +278,32 @@ public static class SdiffCommand
         return name[..i];
     }
 
+    private static bool IsDirectory(string path)
+    {
+        FileResult<FileStatus> status = Host.Settings.FileSystem.Status(path, followLinks: true);
+        return status.Ok && status.Value.Kind == FileKind.Directory;
+    }
+
     private static string DiffProgramName(string program)
     {
-        string name;
-        try { name = Path.GetFileNameWithoutExtension(program); }
-        catch { name = program; }
-        return string.IsNullOrEmpty(name) ? "diff" : name;
+        string name = Host.Settings.FileSystem.FileName(program);
+        int dot = name.LastIndexOf('.');
+        if (dot >= 0)
+            name = name[..dot];
+        return name.Length == 0 ? "diff" : name;
     }
 
-    private static Stream OpenRead(string name, Output errw)
-    {
-        try
-        {
-            return new FileStream(name, FileMode.Open, FileAccess.Read, FileShare.Read);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException
-                                       or ArgumentException or NotSupportedException)
-        {
-            throw new FatalException(
-                $"{Quote.Shell(name)}: {SystemErrorText(ex, name)}");
-        }
-    }
+    private static Stream OpenRead(string name)
+        => Opened(name, Host.Settings.FileSystem.OpenRead(name));
 
-    private static Stream OpenWrite(string name, Output errw)
-    {
-        try
-        {
-            return new FileStream(name, FileMode.Create, FileAccess.Write, FileShare.Read);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException
-                                       or ArgumentException or NotSupportedException)
-        {
-            throw new FatalException(
-                $"{Quote.Shell(name)}: {SystemErrorText(ex, name)}");
-        }
-    }
+    private static Stream OpenWrite(string name)
+        => Opened(name, Host.Settings.FileSystem.OpenWrite(name));
 
-    private static string SystemErrorText(Exception ex, string name)
+    private static Stream Opened(string name, FileResult<Stream> result)
     {
-        if (ex is UnauthorizedAccessException)
-            return "Permission denied";
-        if (ex is FileNotFoundException or DirectoryNotFoundException)
-            return "No such file or directory";
-        if (Directory.Exists(name))
-            return "Is a directory";
-        return "No such file or directory";
+        if (!result.Ok)
+            throw new FatalException($"{Quote.Shell(name)}: {result.Error.Message}");
+        return result.Value;
     }
 
     private static byte[] ReadAll(Stream stream)
@@ -334,7 +320,7 @@ public static class SdiffCommand
         var diff = new LineFilter(diffOutput);
         var left = new LineFilter(leftData);
         var right = new LineFilter(rightData);
-        var stdin = new ByteInput(Console.OpenStandardInput());
+        var stdin = new ByteInput(Host.Settings.FileSystem.OpenStandardInput());
 
         long lline = 1, rline = 1;
 
@@ -553,11 +539,14 @@ public static class SdiffCommand
                                         LineFilter right, string rname, long rline, long rlen,
                                         int cmd1, Output outfile, Output errw)
     {
-        string tmpname = TemporaryFile();
+        IFileSystem fs = Host.Settings.FileSystem;
+        FileResult<(string Path, Stream Stream)> created = fs.CreateTemporaryFile("sdiff");
+        if (!created.Ok)
+            throw new FatalException($"mkstemp: {created.Error.Message}");
+        string tmpname = created.Value.Path;
         try
         {
-            using (var stream = new FileStream(tmpname, FileMode.Create,
-                                               FileAccess.Write, FileShare.Read))
+            using (Stream stream = created.Value.Stream)
             {
                 var tmp = new Output(stream);
 
@@ -620,8 +609,7 @@ public static class SdiffCommand
 
             RunEditor(tmpname);
 
-            using (var stream = new FileStream(tmpname, FileMode.Open,
-                                               FileAccess.Read, FileShare.Read))
+            using (Stream stream = OpenRead(tmpname))
             {
                 var buffer = new byte[65536];
                 int n;
@@ -631,66 +619,24 @@ public static class SdiffCommand
         }
         finally
         {
-            try { File.Delete(tmpname); } catch { /* ignore */ }
+            fs.Delete(tmpname);
         }
     }
 
     private static void RunEditor(string tmpname)
     {
-        string editor = Environment.GetEnvironmentVariable("EDITOR") ?? "ed";
-        try
+        string editor = Host.Settings.Editor;
+        int status = Host.Settings.RunProgram(editor, tmpname);
+        if (status != 0)
         {
-            var psi = new ProcessStartInfo(editor)
+            string name = Quote.Locale(editor);
+            throw new FatalException(status switch
             {
-                UseShellExecute = false,
-            };
-            psi.ArgumentList.Add(tmpname);
-            using var process = Process.Start(psi);
-            if (process == null)
-                throw new FatalException(
-                    $"subsidiary program {Quote.Locale(editor)} could not be invoked");
-            process.WaitForExit();
-            if (process.ExitCode != 0)
-                throw new FatalException(
-                    $"subsidiary program {Quote.Locale(editor)} failed " +
-                    $"(exit status {process.ExitCode})");
+                126 => $"subsidiary program {name} could not be invoked",
+                127 => $"subsidiary program {name} not found",
+                _ => $"subsidiary program {name} failed (exit status {status})",
+            });
         }
-        catch (Win32Exception)
-        {
-            throw new FatalException(
-                $"subsidiary program {Quote.Locale(editor)} not found");
-        }
-    }
-
-    private static string TemporaryFile()
-    {
-        string dir = Environment.GetEnvironmentVariable("TMPDIR") ?? Path.GetTempPath();
-        const string alphabet =
-            "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
-        var random = new Random();
-        for (int attempt = 0; attempt < 100; attempt++)
-        {
-            var sb = new StringBuilder(dir);
-            if (sb.Length != 0 && sb[^1] != '/' && sb[^1] != '\\')
-                sb.Append(Path.DirectorySeparatorChar);
-            sb.Append("sdiff");
-            for (int i = 0; i < 6; i++)
-                sb.Append(alphabet[random.Next(alphabet.Length)]);
-
-            string name = sb.ToString();
-            try
-            {
-                using var stream = new FileStream(name, FileMode.CreateNew,
-                                                  FileAccess.Write, FileShare.None);
-                return name;
-            }
-            catch (IOException)
-            {
-                // Retry with another name.
-            }
-        }
-
-        throw new FatalException("mkstemp");
     }
 
     private static void GiveHelp(Output errw)

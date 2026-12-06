@@ -8,6 +8,8 @@ T:System.IO.DirectoryInfo; use Host.Settings.FileSystem
 T:System.IO.FileSystemInfo; use Host.Settings.FileSystem
 T:System.IO.FileStream; use Host.Settings.FileSystem
 T:System.IO.Path; use Host.Settings.FileSystem
+T:System.Diagnostics.Process; use Host.Settings.RunProgram
+T:System.Diagnostics.ProcessStartInfo; use Host.Settings.RunProgram
 P:System.DateTime.Now; use Host.Settings.Clock
 P:System.DateTime.UtcNow; use Host.Settings.Clock
 P:System.DateTime.Today; use Host.Settings.Clock

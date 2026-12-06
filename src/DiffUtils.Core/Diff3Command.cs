@@ -1,7 +1,6 @@
 ﻿using System.Text;
-using DiffUtils;
 
-namespace DiffUtils.Cli;
+namespace DiffUtils;
 
 /// <summary>Port of GNU diff3 3.12.</summary>
 public static class Diff3Command
@@ -86,13 +85,15 @@ public static class Diff3Command
         public Output Err = null!;
     }
 
-    public static int Run(string programName, string[] args)
-        => Run(programName, args, null, null);
+    /// <summary>Runs diff3 with ARGS and returns its exit status.</summary>
+    public static int Run(string programName, string[] args, Stream stdout, Stream stderr,
+                          HostSettings? settings = null)
+        => CommandStreams.Run(programName, stdout, stderr, io => Execute(programName, args, io), settings);
 
-    public static int Run(string programName, string[] args, Stream? stdout, Stream? stderr)
+    private static int Execute(string programName, string[] args, CommandStreams io)
     {
         var settings = new Settings();
-        settings.Err = new Output(stderr ?? Console.OpenStandardError());
+        settings.Err = io.Err;
 
         int incompat = 0;
         const int Option3 = 1, OptionA = 2, OptionE = 3, OptionX = 4, Optione = 5, Optionx = 6;
@@ -140,11 +141,11 @@ public static class Diff3Command
                 case "T": settings.InitialTab = true; break;
                 case "strip-trailing-cr": settings.StripTrailingCr = true; break;
                 case "v":
-                    Console.Out.Write(VersionText);
+                    io.Write(VersionText);
                     return 0;
                 case "diff-program": settings.DiffProgram = item.Value ?? "diff"; break;
                 case "help":
-                    Console.Out.Write(UsageText(programName));
+                    io.Write(UsageText(programName));
                     return 0;
                 case "L":
                     if (tagCount < 3) settings.Tags[tagCount++] = item.Value ?? "";
@@ -202,7 +203,7 @@ public static class Diff3Command
 
         ThreeWayBlock? diff3 = Make3WayDiff(thread0, thread1);
 
-        var output = new Output(stdout ?? StandardOutput.Open());
+        var output = io.Out;
         bool conflicts;
         try
         {
@@ -212,9 +213,7 @@ public static class Diff3Command
             }
             else if (settings.Merge)
             {
-                byte[] input = file[revMapping[File0]] == "-"
-                    ? ReadAll(Console.OpenStandardInput())
-                    : File.ReadAllBytes(file[revMapping[File0]]);
+                byte[] input = ReadInput(file[revMapping[File0]]);
                 conflicts = OutputMerge(output, settings, diff3, mapping, revMapping, input);
             }
             else
@@ -247,7 +246,9 @@ public static class Diff3Command
         int status;
         using (var ms = new MemoryStream())
         {
-            status = DiffCommand.Run("diff", args.ToArray(), ms, settings.Err.Stream);
+            status = DiffCommand.Execute("diff", args.ToArray(),
+                                         new CommandStreams(ms, settings.Err.Stream),
+                                         outputIsPipe: true);
             diffOutput = ms.ToArray();
         }
 
@@ -919,6 +920,18 @@ public static class Diff3Command
         if (start < data.Length)
             result.Add(new DLine { Bytes = data.AsSpan(start).ToArray() });
         return result;
+    }
+
+    private static byte[] ReadInput(string path)
+    {
+        IFileSystem fs = Host.Settings.FileSystem;
+        if (path == "-")
+            return ReadAll(fs.OpenStandardInput());
+        FileResult<Stream> opened = fs.OpenRead(path);
+        if (!opened.Ok)
+            throw new FileErrorException(opened.Error);
+        using Stream stream = opened.Value;
+        return ReadAll(stream);
     }
 
     private static byte[] ReadAll(Stream stream)

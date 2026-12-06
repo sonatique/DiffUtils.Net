@@ -22,12 +22,14 @@ public static class DiffEngine
     /// <summary>
     /// Compare two paths and return the diff text (unified format by
     /// default). Throws <see cref="DiffException"/> when diff reports
-    /// trouble, such as an unreadable input.
+    /// trouble, such as an unreadable input. SETTINGS, when given, are used
+    /// instead of <see cref="Host.Settings"/>.
     /// </summary>
     public static string Diff2Files(string path0, string path1,
-                                    OutputStyle style = OutputStyle.Unified)
+                                    OutputStyle style = OutputStyle.Unified,
+                                    HostSettings? settings = null)
     {
-        string text = Diff2Files(path0, path1, style, out int exitCode, out string errors);
+        string text = Diff2Files(path0, path1, style, out int exitCode, out string errors, settings);
         if (exitCode >= Trouble)
             throw new DiffException(exitCode, errors);
         return text;
@@ -40,10 +42,13 @@ public static class DiffEngine
     /// still O(size of both inputs). Diff output itself is streamed with the
     /// normal 64 KB buffer. The input streams are left open.
     /// Throws <see cref="DiffException"/> when diff reports trouble.
+    /// SETTINGS, when given, are used instead of <see cref="Host.Settings"/>.
     /// </summary>
     public static int Diff2Streams(Stream input0, Stream input1, Stream output,
-                                   OutputStyle style = OutputStyle.Unified)
+                                   OutputStyle style = OutputStyle.Unified,
+                                   HostSettings? settings = null)
     {
+        using IDisposable? scope = settings is null ? null : Host.Use(settings);
         using var errors = new MemoryStream();
         int code = Diff2Streams(input0, input1, output, errors, style);
         if (code >= Trouble)
@@ -55,14 +60,18 @@ public static class DiffEngine
     /// Compare two streams, writing diff output to <paramref name="output"/>
     /// and diagnostics to <paramref name="error"/>. Returns diff's exit code
     /// (0 same, 1 different, 2 trouble) without throwing on trouble.
+    /// SETTINGS, when given, are used instead of <see cref="Host.Settings"/>.
     /// </summary>
     public static int Diff2Streams(Stream input0, Stream input1, Stream output,
-                                   Stream error, OutputStyle style = OutputStyle.Unified)
+                                   Stream error, OutputStyle style = OutputStyle.Unified,
+                                   HostSettings? settings = null)
     {
         ArgumentNullException.ThrowIfNull(input0);
         ArgumentNullException.ThrowIfNull(input1);
         ArgumentNullException.ThrowIfNull(output);
         ArgumentNullException.ThrowIfNull(error);
+
+        using IDisposable? scope = settings is null ? null : Host.Use(settings);
 
         var options = new DiffOptions
         {
@@ -143,11 +152,14 @@ public static class DiffEngine
 
     /// <summary>
     /// Compare two paths and return the diff text with diff's exit code
-    /// (0 same, 1 different, 2 trouble) and stderr text.
+    /// (0 same, 1 different, 2 trouble) and stderr text. SETTINGS, when
+    /// given, are used instead of <see cref="Host.Settings"/>.
     /// </summary>
     public static string Diff2Files(string path0, string path1, OutputStyle style,
-                                    out int exitCode, out string errors)
+                                    out int exitCode, out string errors,
+                                    HostSettings? settings = null)
     {
+        using IDisposable? scope = settings is null ? null : Host.Use(settings);
         var options = new DiffOptions
         {
             Style = style,

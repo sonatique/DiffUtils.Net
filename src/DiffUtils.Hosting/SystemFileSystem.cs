@@ -25,6 +25,17 @@ public sealed class SystemFileSystem : IFileSystem
 
         try
         {
+            // A path that ends in a separator but names a regular file is
+            // ENOTDIR, e.g. "diff file/ other". FileInfo ignores the separator.
+            if (Path.EndsInDirectorySeparator(path) && !Directory.Exists(path))
+            {
+                string trimmed = path.TrimEnd(Path.DirectorySeparatorChar,
+                                              Path.AltDirectorySeparatorChar);
+                return trimmed.Length != 0 && File.Exists(trimmed)
+                    ? new FileError(FileErrorKind.NotDirectory, "Not a directory")
+                    : FileError.NotFound;
+            }
+
             if (!followLinks && IsReparsePoint(path))
             {
                 var linkInfo = new FileInfo(path);
@@ -52,15 +63,6 @@ public sealed class SystemFileSystem : IFileSystem
             if (!followLinks && ReadLinkTarget(path) is { } target)
                 return new FileStatus(FileKind.Symlink, 0, DateTime.UnixEpoch, target);
 
-            // A path that ends in a separator but names a regular file is
-            // ENOTDIR, e.g. "diff file/ other".
-            if (Path.EndsInDirectorySeparator(path))
-            {
-                string trimmed = path.TrimEnd(Path.DirectorySeparatorChar,
-                                              Path.AltDirectorySeparatorChar);
-                if (trimmed.Length != 0 && File.Exists(trimmed))
-                    return new FileError(FileErrorKind.NotDirectory, "Not a directory");
-            }
             return FileError.NotFound;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -101,7 +103,7 @@ public sealed class SystemFileSystem : IFileSystem
         try
         {
             return new ErrorStream(new FileStream(path, FileMode.Open, FileAccess.Read,
-                                                  FileShare.Read, 1,
+                                                  FileShare.ReadWrite, 1,
                                                   FileOptions.SequentialScan));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -111,6 +113,63 @@ public sealed class SystemFileSystem : IFileSystem
     }
 
     public Stream OpenStandardInput() => new ErrorStream(Console.OpenStandardInput());
+
+    public FileResult<Stream> OpenWrite(string path)
+    {
+        if (IsDevice(path, DevNull))
+            return Stream.Null;
+
+        try
+        {
+            if (Directory.Exists(path))
+                return new FileError(FileErrorKind.IsDirectory, "Is a directory");
+            return new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.Read);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return ErrorText.Error(ex);
+        }
+    }
+
+    public FileResult<(string Path, Stream Stream)> CreateTemporaryFile(string prefix)
+    {
+        string dir = Environment.GetEnvironmentVariable("TMPDIR") ?? Path.GetTempPath();
+        if (dir.Length != 0 && dir[^1] is not ('/' or '\\'))
+            dir += Path.DirectorySeparatorChar;
+
+        const string alphabet = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+        for (int attempt = 0; ; attempt++)
+        {
+            var name = new System.Text.StringBuilder(dir).Append(prefix);
+            for (int i = 0; i < 6; i++)
+                name.Append(alphabet[Random.Shared.Next(alphabet.Length)]);
+
+            string path = name.ToString();
+            try
+            {
+                return (path, new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.Read));
+            }
+            catch (IOException) when (attempt < 100 && File.Exists(path))
+            {
+                // Another file has this name: try another.
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                return ErrorText.Error(ex);
+            }
+        }
+    }
+
+    public void Delete(string path)
+    {
+        try
+        {
+            File.Delete(path);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+        }
+    }
 
     public FileResult<string[]> ListDirectory(string path)
     {

@@ -38,6 +38,16 @@ public sealed record HostSettings
     /// means byte order, as in the C locale.
     /// </summary>
     public IComparer<string>? Collation { get; init; }
+
+    /// <summary>The editor sdiff runs, as EDITOR names it.</summary>
+    public string Editor { get; init; } = "ed";
+
+    /// <summary>
+    /// Runs a program with one argument, attached to the standard streams,
+    /// and returns its exit status: 126 when it could not be invoked, 127
+    /// when it was not found. The default runs nothing and returns 127.
+    /// </summary>
+    public Func<string, string, int> RunProgram { get; init; } = (_, _) => 127;
 }
 
 /// <summary>Effective locale names of the categories GNU diffutils uses.</summary>
@@ -79,7 +89,8 @@ public sealed record LocaleSettings
 /// The host settings in effect. A program sets process-wide settings once
 /// with <see cref="Configure"/> before using the library; the first read
 /// fixes them, and defaults apply if none were set. <see cref="Use"/>
-/// overrides them for the calling flow of execution until disposed.
+/// overrides them for the calling flow of execution until disposed, as do
+/// the settings given to an entry point such as <see cref="DiffCommand.Run"/>.
 /// </summary>
 public static class Host
 {

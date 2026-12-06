@@ -2,9 +2,8 @@ using System.Globalization;
 using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Text;
-using DiffUtils.Hosting;
 
-namespace DiffUtils.Cli;
+namespace DiffUtils;
 
 /// <summary>Port of GNU cmp 3.12.</summary>
 public static class CmpCommand
@@ -41,8 +40,14 @@ public static class CmpCommand
         Status,
     }
 
-    public static int Run(string programName, string[] args)
+    /// <summary>Runs cmp with ARGS and returns its exit status.</summary>
+    public static int Run(string programName, string[] args, Stream stdout, Stream stderr,
+                          HostSettings? settings = null)
+        => CommandStreams.Run(programName, stdout, stderr, io => Execute(programName, args, io), settings);
+
+    private static int Execute(string programName, string[] args, CommandStreams io)
     {
+        IFileSystem fs = Host.Settings.FileSystem;
         ComparisonType comparison = ComparisonType.FirstDiff;
         bool printBytes = false;
         long[] ignoreInitial = { 0, 0 };
@@ -93,10 +98,10 @@ public static class CmpCommand
                     SetComparison(ref comparison, ComparisonType.Status);
                     break;
                 case "v":
-                    Console.Out.Write(VersionText);
+                    io.Write(VersionText);
                     return 0;
                 case "help":
-                    Console.Out.Write(UsageText(programName));
+                    io.Write(UsageText(programName));
                     return 0;
             }
         }
@@ -133,28 +138,21 @@ public static class CmpCommand
         if (0 <= ignoreInitial[0] && ignoreInitial[0] == ignoreInitial[1]
             && string.Equals(file[0], file[1], StringComparison.Ordinal))
         {
-            if (file[0] == "-" || Directory.Exists(file[0]))
+            if (file[0] == "-" || IsDirectory(fs, file[0]))
                 return 0;
-            try
-            {
-                using var probe = new FileStream(file[0], FileMode.Open,
-                                                 FileAccess.Read, FileShare.ReadWrite);
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException
-                                       or ArgumentException)
+            FileResult<Stream> probe = Open(fs, file[0]);
+            if (!probe.Ok)
             {
                 if (comparison != ComparisonType.Status)
-                {
-                    Console.Error.Write($"{programName}: {Quote.Shell(file[0])}: " +
-                                        $"{FileErrorMessage(file[0], ex)}\n");
-                }
+                    io.Error($"{programName}: {Quote.Shell(file[0])}: {probe.Error.Message}\n");
                 return 2;
             }
+            probe.Value.Dispose();
             return 0;
         }
 
         if (comparison != ComparisonType.AllDiffs)
-            return CompareStreams(programName, file, ignoreInitial, bytes,
+            return CompareStreams(io, programName, file, ignoreInitial, bytes,
                                   printBytes, comparison);
 
         for (int f = 0; f < 2; f++)
@@ -166,18 +164,18 @@ public static class CmpCommand
 
             if (path == "-")
             {
-                Stream stdin = Console.OpenStandardInput();
-                regular = StandardInputIsSeekable(stdin);
+                Stream stdin = fs.OpenStandardInput();
+                regular = stdin.CanSeek;
                 try
                 {
                     data = ReadAll(stdin);
                 }
-                catch (IOException)
+                catch (IOException ex)
                 {
-                    readError = "Input/output error";
+                    readError = ReadErrorMessage(ex);
                 }
             }
-            else if (Directory.Exists(path))
+            else if (IsDirectory(fs, path))
             {
                 // open(2) succeeds on a directory; the failure happens on read.
                 // GNU reads before comparing, so this error is never hidden by -s.
@@ -186,20 +184,24 @@ public static class CmpCommand
             }
             else
             {
-                try
-                {
-                    data = File.ReadAllBytes(path);
-                    regular = true;
-                }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException
-                                           or ArgumentException)
+                FileResult<Stream> opened = Open(fs, path);
+                if (!opened.Ok)
                 {
                     if (comparison != ComparisonType.Status)
-                    {
-                        Console.Error.Write($"{programName}: {Quote.Shell(path)}: " +
-                                            $"{FileErrorMessage(path, ex)}\n");
-                    }
+                        io.Error($"{programName}: {Quote.Shell(path)}: {opened.Error.Message}\n");
                     return 2;
+                }
+                regular = true;
+                using (Stream stream = opened.Value)
+                {
+                    try
+                    {
+                        data = ReadAll(stream);
+                    }
+                    catch (IOException ex)
+                    {
+                        readError = ReadErrorMessage(ex);
+                    }
                 }
             }
 
@@ -210,7 +212,7 @@ public static class CmpCommand
         // Same physical file and same initial offset: identical.
         if (file[0] != "-" && file[1] != "-"
             && 0 <= ignoreInitial[0] && ignoreInitial[0] == ignoreInitial[1]
-            && SameFile(file[0], file[1]))
+            && SameFile(fs, file[0], file[1]))
             return 0;
 
         // Port of cmp.c's skip loop: it runs for both files before any read
@@ -229,8 +231,8 @@ public static class CmpCommand
             {
                 if (!regular)
                 {
-                    Console.Error.Write($"{programName}: {Quote.Shell(file[f])}: " +
-                                        "Value too large for defined data type\n");
+                    io.Error($"{programName}: {Quote.Shell(file[f])}: " +
+                             "Value too large for defined data type\n");
                     return 2;
                 }
 
@@ -249,7 +251,7 @@ public static class CmpCommand
                 string? error = f == 0 ? readError0 : readError1;
                 if (error != null)
                 {
-                    Console.Error.Write($"{programName}: {Quote.Shell(file[f])}: {error}\n");
+                    io.Error($"{programName}: {Quote.Shell(file[f])}: {error}\n");
                     return 2;
                 }
             }
@@ -257,12 +259,12 @@ public static class CmpCommand
 
         if (readError0 != null)
         {
-            Console.Error.Write($"{programName}: {Quote.Shell(file[0])}: {readError0}\n");
+            io.Error($"{programName}: {Quote.Shell(file[0])}: {readError0}\n");
             return 2;
         }
         if (readError1 != null)
         {
-            Console.Error.Write($"{programName}: {Quote.Shell(file[1])}: {readError1}\n");
+            io.Error($"{programName}: {Quote.Shell(file[1])}: {readError1}\n");
             return 2;
         }
 
@@ -298,13 +300,13 @@ public static class CmpCommand
                     if (!printBytes)
                     {
                         string unit = Unicode.HardMessagesLocale ? "byte" : "char";
-                        Console.Out.Write($"{file[0]} {file[1]} differ: {unit} " +
-                                          $"{byteNumber}, line {lineNumber}\n");
+                        io.Write($"{file[0]} {file[1]} differ: {unit} " +
+                                 $"{byteNumber}, line {lineNumber}\n");
                     }
                     else
                     {
-                        Console.Out.Write($"{file[0]} {file[1]} differ: byte {byteNumber}, line {lineNumber} is " +
-                                          $"{Oct(c0)} {Sprintc(c0)} {Oct(c1)} {Sprintc(c1)}\n");
+                        io.Write($"{file[0]} {file[1]} differ: byte {byteNumber}, line {lineNumber} is " +
+                                 $"{Oct(c0)} {Sprintc(c0)} {Oct(c1)} {Sprintc(c1)}\n");
                     }
                     return 1;
 
@@ -351,7 +353,7 @@ public static class CmpCommand
                                 AppendDifference(sb, width, printBytes, i + 1, a, b);
                             i++;
                         }
-                        Console.Out.Write(sb.ToString());
+                        io.Write(sb.ToString());
                         // GNU's -l still reports EOF when the files have
                         // different lengths, even after listing differences.
                         if (!(bytes <= Math.Min(available0, available1))
@@ -359,7 +361,7 @@ public static class CmpCommand
                         {
                             bool eofOnSecond = available1 < available0;
                             string name = Quote.Locale(file[eofOnSecond ? 1 : 0]);
-                            Console.Error.Write(
+                            io.Error(
                                 $"cmp: EOF on {name} after byte {compareLength}\n");
                         }
                         return 1;
@@ -388,7 +390,7 @@ public static class CmpCommand
                     msg = $"cmp: EOF on {name} after byte {byteNumber - 1}, line {lineNumber - 1}\n";
                 else
                     msg = $"cmp: EOF on {name} after byte {byteNumber - 1}, in line {lineNumber}\n";
-                Console.Error.Write(msg);
+                io.Error(msg);
             }
             return 1;
         }
@@ -489,10 +491,11 @@ public static class CmpCommand
     private const int StreamBlockSize = 64 * 1024;
 
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
-    private static int CompareStreams(string programName, string[] file,
+    private static int CompareStreams(CommandStreams io, string programName, string[] file,
                                       long[] ignoreInitial, long bytes,
                                       bool printBytes, ComparisonType comparison)
     {
+        IFileSystem fs = Host.Settings.FileSystem;
         var sides = new[] { new CmpSide(), new CmpSide() };
         try
         {
@@ -505,44 +508,37 @@ public static class CmpCommand
 
                 if (path == "-")
                 {
-                    Stream stdin = Console.OpenStandardInput();
+                    Stream stdin = fs.OpenStandardInput();
                     side.Stream = stdin;
-                    side.Seekable = StandardInputIsSeekable(stdin);
+                    side.Seekable = stdin.CanSeek;
                     side.Opened = true;
                     continue;
                 }
 
-                if (Directory.Exists(path))
+                if (IsDirectory(fs, path))
                 {
                     side.DeferredError = "Is a directory";
                     side.Opened = true;
                     continue;
                 }
 
-                try
-                {
-                    side.Stream = new FileStream(path, FileMode.Open, FileAccess.Read,
-                                                 FileShare.ReadWrite);
-                    side.Owns = true;
-                    side.Seekable = true;
-                    side.Opened = true;
-                }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException
-                                           or ArgumentException)
+                FileResult<Stream> opened = Open(fs, path);
+                if (!opened.Ok)
                 {
                     if (comparison != ComparisonType.Status)
-                    {
-                        Console.Error.Write($"{programName}: {Quote.Shell(path)}: " +
-                                            $"{FileErrorMessage(path, ex)}\n");
-                    }
+                        io.Error($"{programName}: {Quote.Shell(path)}: {opened.Error.Message}\n");
                     return 2;
                 }
+                side.Stream = opened.Value;
+                side.Owns = true;
+                side.Seekable = opened.Value.CanSeek;
+                side.Opened = true;
             }
 
             if (file[0] != "-" && file[1] != "-"
                 && 0 <= ignoreInitial[0] && ignoreInitial[0] == ignoreInitial[1]
                 && sides[0].Opened && sides[1].Opened
-                && SameFile(file[0], file[1]))
+                && SameFile(fs, file[0], file[1]))
                 return 0;
 
             for (int f = 0; f < 2; f++)
@@ -557,8 +553,8 @@ public static class CmpCommand
                         side.Eof = true;
                     else
                     {
-                        Console.Error.Write($"{programName}: {Quote.Shell(path)}: " +
-                                            "Value too large for defined data type\n");
+                        io.Error($"{programName}: {Quote.Shell(path)}: " +
+                                 "Value too large for defined data type\n");
                         return 2;
                     }
                 }
@@ -566,8 +562,8 @@ public static class CmpCommand
                 {
                     if (side.DeferredError != null)
                     {
-                        Console.Error.Write($"{programName}: {Quote.Shell(path)}: " +
-                                            $"{side.DeferredError}\n");
+                        io.Error($"{programName}: {Quote.Shell(path)}: " +
+                                 $"{side.DeferredError}\n");
                         return 2;
                     }
 
@@ -583,8 +579,8 @@ public static class CmpCommand
                         catch (Exception ex) when (ex is IOException or NotSupportedException
                                                    or ArgumentOutOfRangeException)
                         {
-                            Console.Error.Write($"{programName}: {Quote.Shell(path)}: " +
-                                                "Invalid argument\n");
+                            io.Error($"{programName}: {Quote.Shell(path)}: " +
+                                     "Invalid argument\n");
                             return 2;
                         }
                     }
@@ -600,10 +596,10 @@ public static class CmpCommand
                             {
                                 n = side.Stream!.Read(scratch, 0, want);
                             }
-                            catch (IOException)
+                            catch (IOException ex)
                             {
-                                Console.Error.Write($"{programName}: {Quote.Shell(path)}: " +
-                                                    "Input/output error\n");
+                                io.Error($"{programName}: {Quote.Shell(path)}: " +
+                                         $"{ReadErrorMessage(ex)}\n");
                                 return 2;
                             }
                             if (n <= 0)
@@ -621,8 +617,8 @@ public static class CmpCommand
             {
                 if (sides[f].DeferredError != null)
                 {
-                    Console.Error.Write($"{programName}: {Quote.Shell(file[f])}: " +
-                                        $"{sides[f].DeferredError}\n");
+                    io.Error($"{programName}: {Quote.Shell(file[f])}: " +
+                             $"{sides[f].DeferredError}\n");
                     return 2;
                 }
             }
@@ -638,12 +634,12 @@ public static class CmpCommand
             {
                 int want = (int)Math.Min(StreamBlockSize, bytes - compared);
                 int read0 = sides[0].Eof ? 0
-                    : ReadFull(sides[0].Stream!, buffer0, want,
+                    : ReadFull(io, sides[0].Stream!, buffer0, want,
                                ref sides[0].Eof, programName, file[0]);
                 if (read0 < 0)
                     return 2;
                 int read1 = sides[1].Eof ? 0
-                    : ReadFull(sides[1].Stream!, buffer1, want,
+                    : ReadFull(io, sides[1].Stream!, buffer1, want,
                                ref sides[1].Eof, programName, file[1]);
                 if (read1 < 0)
                     return 2;
@@ -661,7 +657,7 @@ public static class CmpCommand
                         }
                         if (comparison == ComparisonType.FirstDiff)
                         {
-                            return ReportFirstDifference(programName, file[0], file[1],
+                            return ReportFirstDifference(io, file[0], file[1],
                                 compared + d + 1, lineNumber,
                                 buffer0[d], buffer1[d], printBytes);
                         }
@@ -684,21 +680,21 @@ public static class CmpCommand
                         string name = Quote.Locale(file[eofOnSecond ? 1 : 0]);
                         if (compared == 0)
                         {
-                            Console.Error.Write($"cmp: EOF on {name} which is empty\n");
+                            io.Error($"cmp: EOF on {name} which is empty\n");
                         }
                         else if (!needLines)
                         {
-                            Console.Error.Write(
+                            io.Error(
                                 $"cmp: EOF on {name} after byte {compared}\n");
                         }
                         else if (atLineStart)
                         {
-                            Console.Error.Write(
+                            io.Error(
                                 $"cmp: EOF on {name} after byte {compared}, line {lineNumber - 1}\n");
                         }
                         else
                         {
-                            Console.Error.Write(
+                            io.Error(
                                 $"cmp: EOF on {name} after byte {compared}, in line {lineNumber}\n");
                         }
                     }
@@ -718,7 +714,7 @@ public static class CmpCommand
         }
     }
 
-    private static int ReadFull(Stream stream, byte[] buffer, int want,
+    private static int ReadFull(CommandStreams io, Stream stream, byte[] buffer, int want,
                                 ref bool eof, string programName, string path)
     {
         int offset = 0;
@@ -729,10 +725,9 @@ public static class CmpCommand
             {
                 n = stream.Read(buffer, offset, want - offset);
             }
-            catch (IOException)
+            catch (IOException ex)
             {
-                Console.Error.Write($"{programName}: {Quote.Shell(path)}: " +
-                                    "Input/output error\n");
+                io.Error($"{programName}: {Quote.Shell(path)}: {ReadErrorMessage(ex)}\n");
                 return -1;
             }
             if (n <= 0)
@@ -745,20 +740,20 @@ public static class CmpCommand
         return offset;
     }
 
-    private static int ReportFirstDifference(string programName, string file0, string file1,
+    private static int ReportFirstDifference(CommandStreams io, string file0, string file1,
                                              long byteNumber, long lineNumber,
                                              byte c0, byte c1, bool printBytes)
     {
         if (!printBytes)
         {
             string unit = Unicode.HardMessagesLocale ? "byte" : "char";
-            Console.Out.Write($"{file0} {file1} differ: {unit} " +
-                              $"{byteNumber}, line {lineNumber}\n");
+            io.Write($"{file0} {file1} differ: {unit} " +
+                     $"{byteNumber}, line {lineNumber}\n");
         }
         else
         {
-            Console.Out.Write($"{file0} {file1} differ: byte {byteNumber}, line {lineNumber} is " +
-                              $"{Oct(c0)} {Sprintc(c0)} {Oct(c1)} {Sprintc(c1)}\n");
+            io.Write($"{file0} {file1} differ: byte {byteNumber}, line {lineNumber} is " +
+                     $"{Oct(c0)} {Sprintc(c0)} {Oct(c1)} {Sprintc(c1)}\n");
         }
         return 1;
     }
@@ -777,22 +772,27 @@ public static class CmpCommand
         return width;
     }
 
-    private static bool SameFile(string a, string b)
-        => FileIdentity.SamePath(FileIdentity.RealPath(a), FileIdentity.RealPath(b));
-
-    private static string FileErrorMessage(string path, Exception ex)
+    private static bool IsDirectory(IFileSystem fs, string path)
     {
-        if (ex is UnauthorizedAccessException)
-            return "Permission denied";
-        if (Path.EndsInDirectorySeparator(path))
-        {
-            string trimmed = path.TrimEnd(Path.DirectorySeparatorChar,
-                                          Path.AltDirectorySeparatorChar);
-            if (trimmed.Length != 0 && File.Exists(trimmed))
-                return "Not a directory";
-        }
-        return "No such file or directory";
+        FileResult<FileStatus> status = fs.Status(path, followLinks: true);
+        return status.Ok && status.Value.Kind == FileKind.Directory;
     }
+
+    /// <summary>Opens PATH. A missing file is reported as its status is, which tells ENOTDIR apart.</summary>
+    private static FileResult<Stream> Open(IFileSystem fs, string path)
+    {
+        FileResult<Stream> opened = fs.OpenRead(path);
+        if (opened.Ok || opened.Error.Kind != FileErrorKind.NotFound)
+            return opened;
+        FileResult<FileStatus> status = fs.Status(path, followLinks: true);
+        return status.Ok ? opened : status.Error;
+    }
+
+    private static string ReadErrorMessage(IOException ex)
+        => ex is FileErrorException fe ? fe.Error.Message : "Input/output error";
+
+    private static bool SameFile(IFileSystem fs, string a, string b)
+        => fs.SamePath(fs.RealPath(a), fs.RealPath(b));
 
     private static byte[] ReadAll(Stream stream)
     {
@@ -853,16 +853,6 @@ public static class CmpCommand
         if (0 <= ignoreInitial[f] && ignoreInitial[f] < value)
             ignoreInitial[f] = overflow ? -1 : value;
     }
-
-    /// <summary>
-    /// True when standard input can be repositioned like a regular file.
-    /// cmp.c distinguishes a seekable stdin (lseek succeeds, so an overflowed
-    /// skip means end of file) from a pipe (EOVERFLOW). .NET only exposes
-    /// seekability when the runtime hands back a FileStream; otherwise treat
-    /// stdin as a pipe.
-    /// </summary>
-    private static bool StandardInputIsSeekable(Stream stdin)
-        => stdin is FileStream file && file.CanSeek;
 
     private static bool IsSuffixLetter(char c) =>
         c is 'k' or 'K' or 'M' or 'G' or 'T' or 'P' or 'E' or 'Z' or 'Y';

@@ -1,3 +1,5 @@
+using System.ComponentModel;
+using System.Diagnostics;
 using System.Globalization;
 
 namespace DiffUtils.Hosting;
@@ -24,7 +26,29 @@ public static class HostEnvironment
             OutputIsTerminal = !Console.IsOutputRedirected,
             FileSystem = SystemFileSystem.Instance,
             Collation = Collation(locale.Collate)?.GetStringComparer(CompareOptions.None),
+            Editor = Environment.GetEnvironmentVariable("EDITOR") ?? "ed",
+            RunProgram = RunProgram,
         };
+    }
+
+    // The exit statuses follow a shell's: 127 for a program that is not
+    // found, 126 for one that cannot be run.
+    private static int RunProgram(string program, string argument)
+    {
+        var start = new ProcessStartInfo(program) { UseShellExecute = false };
+        start.ArgumentList.Add(argument);
+        try
+        {
+            using Process? process = Process.Start(start);
+            if (process == null)
+                return 126;
+            process.WaitForExit();
+            return process.ExitCode;
+        }
+        catch (Win32Exception ex)
+        {
+            return ex.NativeErrorCode == 2 ? 127 : 126;
+        }
     }
 
     internal static CompareInfo? Collation(string collate)

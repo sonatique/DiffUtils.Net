@@ -24,36 +24,19 @@ public static class Program
 
         try
         {
+            Stream stdout = StandardOutput.Open();
+            Stream stderr = Console.OpenStandardError();
             switch (program)
             {
                 case "cmp":
-                    return CmpCommand.Run(program, rest);
+                    return CmpCommand.Run(program, rest, stdout, stderr);
                 case "diff3":
-                    return Diff3Command.Run(program, rest);
+                    return Diff3Command.Run(program, rest, stdout, stderr);
                 case "sdiff":
-                    return SdiffCommand.Run(program, rest);
+                    return SdiffCommand.Run(program, rest, stdout, stderr);
                 default:
-                    return DiffCommand.Run("diff", rest);
+                    return DiffCommand.Run("diff", rest, stdout, stderr);
             }
-        }
-        catch (UsageException ex)
-        {
-            var err = Console.OpenStandardError();
-            if (!string.IsNullOrEmpty(ex.Message))
-                Write(err, $"{program}: {ex.Message}\n");
-            Write(err, $"{program}: Try '{program} --help' for more information.\n");
-            return 2;
-        }
-        catch (FatalException ex)
-        {
-            var err = Console.OpenStandardError();
-            Write(err, $"{program}: {ex.Message}\n");
-            return 2;
-        }
-        catch (System.Text.RegularExpressions.RegexMatchTimeoutException)
-        {
-            Report(program, "regular expression too expensive to match");
-            return 2;
         }
         catch (StandardOutputException ex)
         {

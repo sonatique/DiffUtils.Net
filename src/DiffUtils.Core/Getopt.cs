@@ -1,4 +1,4 @@
-namespace DiffUtils.Cli;
+namespace DiffUtils;
 
 public enum ArgKind
 {

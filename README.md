@@ -89,7 +89,10 @@ calls need none.
 `Host.Configure` sets the settings for the whole process, once, before the
 library is used. `Host.Use` overrides them for the calling code until the
 returned scope is disposed, so one process can compare under different
-locales or file systems.
+locales or file systems. The entry points (`DiffEngine.Diff2Files`,
+`DiffEngine.Diff2Streams` and the `Run` method of `DiffCommand`,
+`CmpCommand`, `Diff3Command` and `SdiffCommand`) also take the settings as a
+last argument, which apply to that call only and need neither.
 
 ```csharp
 using DiffUtils;
@@ -104,6 +107,10 @@ using (Host.Use(HostEnvironment.Settings() with { Locale = new() { Ctype = "C.UT
 
 // Diff two paths and get the text.
 string patch = DiffEngine.Diff2Files(@"C:\a.txt", @"C:\b.txt");
+
+// The same, with settings for this call only.
+string other = DiffEngine.Diff2Files(@"C:\a.txt", @"C:\b.txt",
+                                     settings: HostEnvironment.Settings());
 
 // Context format, with exit code and stderr.
 string text = DiffEngine.Diff2Files(a, b, OutputStyle.Context,
@@ -123,6 +130,20 @@ horizon, side-by-side widths, `--ifdef` formats), as the command line does.
 
 `Diff2Streams` reads both inputs fully (the algorithm needs them) but writes
 the diff incrementally. It leaves the caller's streams open.
+
+Each tool also runs as it does from the command line, with its arguments,
+exit status and messages, reading files through the configured file system:
+
+```csharp
+using var stdout = new MemoryStream();
+using var stderr = new MemoryStream();
+int status = CmpCommand.Run("cmp", ["-l", "a.bin", "b.bin"], stdout, stderr);
+// Likewise DiffCommand.Run, Diff3Command.Run and SdiffCommand.Run.
+```
+
+`sdiff -o` reads the user's choices from `IFileSystem.OpenStandardInput`
+and runs `HostSettings.Editor` through `HostSettings.RunProgram`, which by
+default runs nothing.
 
 The lower-level entry points are `DiffEngine.Diff2Files(Session, FileData,
 FileData, bool)`, `Io.ReadFiles`, `Analyze.Compare`, `Analyze.BuildScript` and
@@ -147,8 +168,8 @@ benchmarks live under `tests/fuzz` and `tests/perf`; see `tests/README.md`.
 - Non-C `LC_COLLATE` uses the platform collation (NLS on Windows, ICU
   elsewhere), so exotic ordering and tailorings can differ from a particular
   libc.
-- On Windows, `diff` maps `/dev/null` as MSYS does; `cmp`, `diff3` and `sdiff`
-  do not. Other MSYS special paths, such as `/dev/stdin`, are not mapped.
+- On Windows, `/dev/null` is mapped as MSYS does; other MSYS special paths,
+  such as `/dev/stdin`, are not.
 - `diff3`/`sdiff` always use the internal diff; `--diff-program` is accepted
   but not executed.
 - `cmp` treats a redirected Windows stdin as non-seekable, so overflowed skips

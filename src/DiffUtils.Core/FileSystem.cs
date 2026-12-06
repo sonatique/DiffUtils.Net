@@ -76,6 +76,18 @@ public interface IFileSystem
     /// <summary>Standard input, with the same failure reporting as <see cref="OpenRead"/>.</summary>
     Stream OpenStandardInput();
 
+    /// <summary>Creates or truncates PATH and opens it for writing.</summary>
+    FileResult<Stream> OpenWrite(string path);
+
+    /// <summary>
+    /// Creates a new empty file whose name starts with PREFIX in the
+    /// directory for temporary files, and opens it for writing.
+    /// </summary>
+    FileResult<(string Path, Stream Stream)> CreateTemporaryFile(string prefix);
+
+    /// <summary>Deletes PATH if it can; failures are ignored.</summary>
+    void Delete(string path);
+
     /// <summary>Names of the entries of a directory, without "." and "..".</summary>
     FileResult<string[]> ListDirectory(string path);
 
@@ -107,6 +119,9 @@ internal sealed class NoFileSystem : IFileSystem
     public FileResult<FileStatus> Status(string path, bool followLinks) => throw Missing();
     public FileResult<Stream> OpenRead(string path) => throw Missing();
     public Stream OpenStandardInput() => throw Missing();
+    public FileResult<Stream> OpenWrite(string path) => throw Missing();
+    public FileResult<(string Path, Stream Stream)> CreateTemporaryFile(string prefix) => throw Missing();
+    public void Delete(string path) => throw Missing();
     public FileResult<string[]> ListDirectory(string path) => throw Missing();
     public string? RealPath(string path, bool followFinal = true) => throw Missing();
     public bool IsLink(string path) => throw Missing();

@@ -1,17 +1,7 @@
 using System.Globalization;
 using System.Text;
 
-namespace DiffUtils.Cli;
-
-public sealed class UsageException : Exception
-{
-    public UsageException(string? message) : base(message ?? "") { }
-}
-
-public sealed class FatalException : Exception
-{
-    public FatalException(string message) : base(message) { }
-}
+namespace DiffUtils;
 
 public static class DiffCommand
 {
@@ -93,10 +83,17 @@ public static class DiffCommand
         new("-presume-output-tty", ArgKind.None, "presume-output-tty"),
     };
 
-    public static int Run(string programName, string[] args)
-        => Run(programName, args, null, null);
+    /// <summary>
+    /// Runs diff with ARGS and returns its exit status. STDOUT is taken to be
+    /// the standard output that <see cref="HostSettings.OutputIsTerminal"/> describes.
+    /// </summary>
+    public static int Run(string programName, string[] args, Stream stdout, Stream stderr,
+                          HostSettings? settings = null)
+        => CommandStreams.Run(programName, stdout, stderr,
+                              io => Execute(programName, args, io, outputIsPipe: false), settings);
 
-    public static int Run(string programName, string[] args, Stream? stdout, Stream? stderr)
+    internal static int Execute(string programName, string[] args, CommandStreams io,
+                                bool outputIsPipe)
     {
         var opt = new DiffOptions();
         long ocontext = -1;
@@ -210,20 +207,12 @@ public static class DiffCommand
                         if (opt.Context < 3) opt.Context = 3;
                         break;
                     case "v":
-                        Console.Out.Write(VersionText);
+                        io.Write(VersionText);
                         return 0;
                     case "w": opt.IgnoreWhiteSpace = WhiteSpace.AllSpace; break;
                     case "x": excludePatterns.Add(value!); break;
                     case "X":
-                        try
-                        {
-                            foreach (string line in File.ReadAllLines(value!))
-                                excludePatterns.Add(line.TrimEnd('\r'));
-                        }
-                        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-                        {
-                            throw new FatalException($"{Quote.Shell(value!)}: {ex.Message}");
-                        }
+                        ReadExcludeFile(value!, excludePatterns);
                         break;
                     case "y": SpecifyStyle(opt, OutputStyle.Sdiff); break;
                     case "W":
@@ -245,7 +234,7 @@ public static class DiffCommand
                     case "from-file": SpecifyValue(ref fromFile, value, "--from-file"); break;
                     case "to-file": SpecifyValue(ref toFile, value, "--to-file"); break;
                     case "help":
-                        Console.Out.Write(UsageText(programName).Replace("\r\n", "\n"));
+                        io.Write(UsageText(programName).Replace("\r\n", "\n"));
                         return 0;
                     case "horizon-lines":
                         {
@@ -359,12 +348,10 @@ public static class DiffCommand
         opt.ExcludePatterns = excludePatterns;
         opt.SwitchString = BuildSwitchString(parsed.OptionTokens);
 
-        var session = new Session(opt,
-            new Output(stdout ?? StandardOutput.Open()),
-            new Output(stderr ?? Console.OpenStandardError()))
+        var session = new Session(opt, io.Out, io.Err)
         {
             ProgramName = programName,
-            OutputIsPipe = stdout != null,
+            OutputIsPipe = outputIsPipe,
         };
 
         foreach (string pattern in ignorePatterns)
@@ -426,6 +413,23 @@ public static class DiffCommand
         }
 
         return exitStatus;
+    }
+
+    private static void ReadExcludeFile(string path, List<string> patterns)
+    {
+        FileResult<Stream> opened = Host.Settings.FileSystem.OpenRead(path);
+        if (!opened.Ok)
+            throw new FatalException($"{Quote.Shell(path)}: {opened.Error.Message}");
+        try
+        {
+            using var reader = new StreamReader(opened.Value);
+            while (reader.ReadLine() is { } line)
+                patterns.Add(line);
+        }
+        catch (FileErrorException ex)
+        {
+            throw new FatalException($"{Quote.Shell(path)}: {ex.Error.Message}");
+        }
     }
 
     private static void SpecifyStyle(DiffOptions opt, OutputStyle style)
