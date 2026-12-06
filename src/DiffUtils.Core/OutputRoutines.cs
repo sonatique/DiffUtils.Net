@@ -3,7 +3,7 @@
 namespace DiffUtils;
 
 /// <summary>Port of GNU diff's normal.c, context.c, ed.c, util.c output paths.</summary>
-public static class OutputRoutines
+internal static class OutputRoutines
 {
     public static Change FindChange(Change script) => script;
 

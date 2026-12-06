@@ -9,7 +9,7 @@ namespace DiffUtils;
 /// header, five footer lines, no line truncation, and form feeds in the
 /// input starting new pages.  (Called as "pr -h NAME".)
 /// </summary>
-public static class Paginator
+internal static class Paginator
 {
     public static void Write(Output output, byte[] data, string header, DateTime time)
     {

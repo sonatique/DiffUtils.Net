@@ -1,7 +1,7 @@
 ﻿namespace DiffUtils;
 
 /// <summary>Port of GNU diff's side.c (sdiff -y output).</summary>
-public static class SdiffOutput
+internal static class SdiffOutput
 {
     public static void PrintScript(Session s, Change? script)
     {

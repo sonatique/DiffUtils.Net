@@ -1,0 +1,20 @@
+DiffUtils.Hosting.ErrorText
+DiffUtils.Hosting.HostEnvironment
+DiffUtils.Hosting.SystemFileSystem
+DiffUtils.Hosting.SystemFileSystem.CreateTemporaryFile(string! prefix) -> DiffUtils.FileResult<(string! Path, System.IO.Stream! Stream)>
+DiffUtils.Hosting.SystemFileSystem.Delete(string! path) -> void
+DiffUtils.Hosting.SystemFileSystem.FileName(string! path) -> string!
+DiffUtils.Hosting.SystemFileSystem.IsLink(string! path) -> bool
+DiffUtils.Hosting.SystemFileSystem.Join(string! directory, string! name) -> string!
+DiffUtils.Hosting.SystemFileSystem.ListDirectory(string! path) -> DiffUtils.FileResult<string![]!>
+DiffUtils.Hosting.SystemFileSystem.OpenRead(string! path) -> DiffUtils.FileResult<System.IO.Stream!>
+DiffUtils.Hosting.SystemFileSystem.OpenStandardInput() -> System.IO.Stream!
+DiffUtils.Hosting.SystemFileSystem.OpenWrite(string! path) -> DiffUtils.FileResult<System.IO.Stream!>
+DiffUtils.Hosting.SystemFileSystem.RealPath(string! path, bool followFinal = true) -> string?
+DiffUtils.Hosting.SystemFileSystem.SamePath(string? a, string? b) -> bool
+DiffUtils.Hosting.SystemFileSystem.Status(string! path, bool followLinks) -> DiffUtils.FileResult<DiffUtils.FileStatus!>
+DiffUtils.Hosting.SystemFileSystem.SystemFileSystem() -> void
+static DiffUtils.Hosting.ErrorText.Describe(System.Exception! ex) -> string!
+static DiffUtils.Hosting.ErrorText.Error(System.Exception! ex) -> DiffUtils.FileError!
+static DiffUtils.Hosting.HostEnvironment.Settings() -> DiffUtils.HostSettings!
+static DiffUtils.Hosting.SystemFileSystem.Instance.get -> DiffUtils.Hosting.SystemFileSystem!

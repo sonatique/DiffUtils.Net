@@ -1,16 +1,27 @@
 namespace DiffUtils;
 
+/// <summary>The type of a file.</summary>
 public enum FileKind
 {
+    /// <summary>No file: the other side of a directory comparison.</summary>
     Nonexistent,
+    /// <summary>A regular file.</summary>
     Regular,
+    /// <summary>A directory.</summary>
     Directory,
+    /// <summary>Standard input, named "-".</summary>
     Stdin,
+    /// <summary>A symbolic link that is not followed.</summary>
     Symlink,
+    /// <summary>A character device, such as /dev/null.</summary>
     CharacterSpecial,
+    /// <summary>A block device.</summary>
     BlockSpecial,
+    /// <summary>A named or unnamed pipe.</summary>
     Fifo,
+    /// <summary>A socket.</summary>
     Socket,
+    /// <summary>Any other type.</summary>
     Other,
 }
 
@@ -19,7 +30,7 @@ public enum FileKind
 /// All line numbers are internal: they count from zero at the first line
 /// after the common prefix.
 /// </summary>
-public sealed class FileData
+internal sealed class FileData
 {
     public string Name = "";
     public FileKind Kind = FileKind.Nonexistent;

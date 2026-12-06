@@ -6,9 +6,16 @@
     <LangVersion>latest</LangVersion>
     <RootNamespace>DiffUtils.Hosting</RootNamespace>
     <AssemblyName>DiffUtils.Hosting</AssemblyName>
+    <Description>Host settings and the System.IO file system for DiffUtils.Core, taken from the process and machine as the GNU tools take them.</Description>
     <Deterministic>true</Deterministic>
     <InvariantGlobalization>false</InvariantGlobalization>
+    <WarningsAsErrors>$(WarningsAsErrors);RS0016;RS0017</WarningsAsErrors>
   </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.CodeAnalysis.PublicApiAnalyzers" Version="3.3.4" PrivateAssets="all" />
+    <AdditionalFiles Include="PublicAPI.Shipped.txt" />
+    <AdditionalFiles Include="PublicAPI.Unshipped.txt" />
+  </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="DiffUtils.Tests" />
     <ProjectReference Include="..\DiffUtils.Core\DiffUtils.Core.csproj" />

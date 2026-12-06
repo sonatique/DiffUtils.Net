@@ -9,7 +9,7 @@ namespace DiffUtils;
 /// the single-byte charmaps covered by <see cref="LocaleSbcs"/> are
 /// supported; other multibyte encodings fall back to C behavior.
 /// </summary>
-public static class Locale
+internal static class Locale
 {
     private static LocaleState State => Host.LocaleState;
 

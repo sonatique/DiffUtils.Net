@@ -2,7 +2,7 @@ using System.Text;
 
 namespace DiffUtils;
 
-public enum ColorContext
+internal enum ColorContext
 {
     Reset = 0,
     Header,
@@ -16,7 +16,7 @@ public enum ColorContext
 /// palette matches GNU diff: lc "\e[", rc "m", rs "0", hd "1", ad "32",
 /// de "31", ln "36"; ec is parsed but unused by diff itself.
 /// </summary>
-public sealed class ColorPalette
+internal sealed class ColorPalette
 {
     public byte[] Lc = Ascii("\x1b[");
     public byte[] Rc = Ascii("m");

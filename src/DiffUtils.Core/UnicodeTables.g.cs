@@ -5,8 +5,8 @@
 
 namespace DiffUtils;
 
-public readonly record struct Range(int Start, int End);
-public readonly record struct Pair(int From, int To);
+internal readonly record struct Range(int Start, int End);
+internal readonly record struct Pair(int From, int To);
 
 internal static class UnicodeTables
 {

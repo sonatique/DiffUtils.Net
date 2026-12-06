@@ -10,11 +10,16 @@ public static class DiffEngine
 {
     private static IFileSystem FileSystem => Host.Settings.FileSystem;
 
+    /// <summary>Exit status: no differences.</summary>
     public const int Success = 0;
+
+    /// <summary>Exit status: differences found.</summary>
     public const int Different = 1;
+
+    /// <summary>Exit status: trouble, such as an unreadable input.</summary>
     public const int Trouble = 2;
 
-    public static int Run(Session s, string name0, string name1)
+    internal static int Run(Session s, string name0, string name1)
     {
         return CompareFiles(s, name0, name1, null, true);
     }
@@ -193,7 +198,7 @@ public static class DiffEngine
     /// user sees them (for messages); PARENT, when non-null, holds the two
     /// parent directory names used for "Only in" messages.
     /// </summary>
-    public static int CompareFiles(Session s, string? name0, string? name1,
+    internal static int CompareFiles(Session s, string? name0, string? name1,
                                    string[]? parent, bool topLevel)
     {
         var opt = s.Opt;
@@ -490,7 +495,7 @@ public static class DiffEngine
         return entry;
     }
 
-    public static int DiffDirs(Session s, FileData d0, FileData d1, bool topLevel)
+    internal static int DiffDirs(Session s, FileData d0, FileData d1, bool topLevel)
     {
         var dirs = new[] { d0, d1 };
         var real = new string?[2];
@@ -753,7 +758,7 @@ public static class DiffEngine
         public int Compare(string? a, string? b) => Locale.CompareCase(a!, b!);
     }
 
-    public static int Diff2Files(Session s, FileData f0, FileData f1, bool recursive)
+    internal static int Diff2Files(Session s, FileData f0, FileData f1, bool recursive)
     {
         if (!s.Opt.Paginate)
             return Diff2FilesCore(s, f0, f1, recursive);
@@ -941,13 +946,18 @@ public static class DiffEngine
     }
 }
 
-/// <summary>Raised by <see cref="DiffEngine.Diff2Files(string,string,OutputStyle)"/>
+/// <summary>Raised by <see cref="DiffEngine.Diff2Files(string,string,OutputStyle,HostSettings)"/>
+/// and <see cref="DiffEngine.Diff2Streams(Stream,Stream,Stream,OutputStyle,HostSettings)"/>
 /// when diff reports trouble (exit code 2).</summary>
 public sealed class DiffException : Exception
 {
+    /// <summary>The exit status of diff.</summary>
     public int ExitCode { get; }
+
+    /// <summary>The text diff wrote to standard error.</summary>
     public string Errors { get; }
 
+    /// <summary>Creates the exception for EXITCODE and ERRORS.</summary>
     public DiffException(int exitCode, string errors)
         : base(errors.TrimEnd())
     {

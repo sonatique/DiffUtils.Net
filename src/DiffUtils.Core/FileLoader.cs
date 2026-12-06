@@ -2,7 +2,7 @@ using System.Text;
 
 namespace DiffUtils;
 
-public static class FileLoader
+internal static class FileLoader
 {
     /// <summary>Desc of every existing, non-stdin file after a probe.</summary>
     public const int OpenDesc = 1;
@@ -178,6 +178,7 @@ public static class FileLoader
 /// <summary>The input does not fit the int-indexed line tables.</summary>
 public sealed class FileTooLargeException : IOException
 {
+    /// <summary>Creates the exception with the message "File too large".</summary>
     public FileTooLargeException()
         : base("File too large")
     {

@@ -75,8 +75,10 @@ what it needs.
 
 ## Using DiffUtils.Core
 
-Reference `DiffUtils.Core.dll` and, to work on real files,
-`DiffUtils.Hosting.dll` (or the projects), then use the convenience API.
+Reference the `DiffUtils.Core` package and, to work on real files,
+`DiffUtils.Hosting` (or the projects), then use the convenience API.
+`dotnet pack DiffUtils.slnx -c Release` builds both packages; CI keeps them
+as the `packages` artifact of the Linux job.
 
 The library does not look at the machine it runs on. A program passes in
 what it needs as `HostSettings`: the GNU flavor to follow (`Glibc` or
@@ -120,13 +122,7 @@ string text = DiffEngine.Diff2Files(a, b, OutputStyle.Context,
 // Large inputs: stream the diff to a caller-provided stream.
 using var output = File.Create("changes.patch");
 int status = DiffEngine.Diff2Streams(streamA, streamB, output);
-
-// Or compare in-memory buffers by constructing FileData with Loaded = true.
 ```
-
-When building a `Session` yourself, call `DiffOptions.Complete()` after
-setting the options: it derives the settings that depend on them (context
-horizon, side-by-side widths, `--ifdef` formats), as the command line does.
 
 `Diff2Streams` reads both inputs fully (the algorithm needs them) but writes
 the diff incrementally. It leaves the caller's streams open.
@@ -145,9 +141,10 @@ int status = CmpCommand.Run("cmp", ["-l", "a.bin", "b.bin"], stdout, stderr);
 and runs `HostSettings.Editor` through `HostSettings.RunProgram`, which by
 default runs nothing.
 
-The lower-level entry points are `DiffEngine.Diff2Files(Session, FileData,
-FileData, bool)`, `Io.ReadFiles`, `Analyze.Compare`, `Analyze.BuildScript` and
-the `OutputRoutines` printers.
+Other options are given as command-line arguments to `DiffCommand.Run`.
+The public API of each library is listed in its `PublicAPI.Unshipped.txt`
+and `PublicAPI.Shipped.txt`; the build fails when the code and the lists
+differ.
 
 ## Tests
 

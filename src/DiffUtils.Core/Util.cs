@@ -3,7 +3,7 @@ using System.Text;
 
 namespace DiffUtils;
 
-public static class ByteUtil
+internal static class ByteUtil
 {
     public static bool IsSpace(byte c) => Locale.IsSpace(c);
 
@@ -47,7 +47,7 @@ public static class ByteUtil
         Encoding.Latin1.GetString(s);
 }
 
-public static class Quote
+internal static class Quote
 {
     // GNU sees argument bytes, not UTF-16, so quote over those bytes.
     private static byte[] Bytes(string s) => DiffUtils.Locale.Encode(s);
@@ -430,7 +430,7 @@ public static class Quote
     public static string C(string s) => Header(s);
 }
 
-public static class TimeFormat
+internal static class TimeFormat
 {
     public static (DateTime local, TimeSpan offset) LocalTime(DateTime utc)
     {

@@ -13,8 +13,10 @@ public enum Flavor
 /// <summary>Facts about the host that the library does not look up itself.</summary>
 public sealed record HostSettings
 {
+    /// <summary>The GNU build to follow. The default is <see cref="Flavor.Glibc"/>.</summary>
     public Flavor Flavor { get; init; } = Flavor.Glibc;
 
+    /// <summary>The locale. The default is C for every category.</summary>
     public LocaleSettings Locale { get; init; } = new();
 
     /// <summary>Source of the current time.</summary>
@@ -31,6 +33,7 @@ public sealed record HostSettings
     /// <summary>True when standard output is a terminal.</summary>
     public bool OutputIsTerminal { get; init; }
 
+    /// <summary>The file system of path-based calls. The default fails every call.</summary>
     public IFileSystem FileSystem { get; init; } = NoFileSystem.Instance;
 
     /// <summary>
@@ -53,9 +56,16 @@ public sealed record HostSettings
 /// <summary>Effective locale names of the categories GNU diffutils uses.</summary>
 public sealed record LocaleSettings
 {
+    /// <summary>LC_CTYPE: the character set and character classes.</summary>
     public string Ctype { get; init; } = "C";
+
+    /// <summary>LC_COLLATE: the order of file names.</summary>
     public string Collate { get; init; } = "C";
+
+    /// <summary>LC_MESSAGES: the wording of some messages.</summary>
     public string Messages { get; init; } = "C";
+
+    /// <summary>LC_TIME: the format of times in headers.</summary>
     public string Time { get; init; } = "C";
 
     /// <summary>
@@ -121,10 +131,21 @@ public static class Host
         return _global!;
     }
 
+    /// <summary>The settings in effect for the calling flow of execution.</summary>
     public static HostSettings Settings => Current.Settings;
 
     internal static LocaleState LocaleState => Current.Locale;
 
+    /// <summary>The encoding of text in the LC_CTYPE locale.</summary>
+    public static System.Text.Encoding TextEncoding => Locale.TextEncoding;
+
+    /// <summary>TEXT in the bytes GNU would write for it in the LC_CTYPE locale.</summary>
+    public static byte[] Encode(string text) => Locale.Encode(text);
+
+    /// <summary>
+    /// Sets the process-wide settings. Throws <see cref="InvalidOperationException"/>
+    /// when they are already set or in use.
+    /// </summary>
     public static void Configure(HostSettings settings)
     {
         ArgumentNullException.ThrowIfNull(settings);

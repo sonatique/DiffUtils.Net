@@ -3,6 +3,7 @@ namespace DiffUtils.Hosting;
 /// <summary>The file system of the machine, through System.IO.</summary>
 public sealed class SystemFileSystem : IFileSystem
 {
+    /// <summary>The shared instance.</summary>
     public static SystemFileSystem Instance { get; } = new();
 
     private const string DevNull = "/dev/null";
@@ -18,6 +19,7 @@ public sealed class SystemFileSystem : IFileSystem
         return now.AddTicks(-(now.Ticks % TimeSpan.TicksPerSecond));
     }
 
+    /// <inheritdoc/>
     public FileResult<FileStatus> Status(string path, bool followLinks)
     {
         if (IsDevice(path, DevNull))
@@ -95,6 +97,7 @@ public sealed class SystemFileSystem : IFileSystem
         }
     }
 
+    /// <inheritdoc/>
     public FileResult<Stream> OpenRead(string path)
     {
         if (IsDevice(path, DevNull))
@@ -112,8 +115,10 @@ public sealed class SystemFileSystem : IFileSystem
         }
     }
 
+    /// <inheritdoc/>
     public Stream OpenStandardInput() => new ErrorStream(Console.OpenStandardInput());
 
+    /// <inheritdoc/>
     public FileResult<Stream> OpenWrite(string path)
     {
         if (IsDevice(path, DevNull))
@@ -131,6 +136,7 @@ public sealed class SystemFileSystem : IFileSystem
         }
     }
 
+    /// <inheritdoc/>
     public FileResult<(string Path, Stream Stream)> CreateTemporaryFile(string prefix)
     {
         string dir = Environment.GetEnvironmentVariable("TMPDIR") ?? Path.GetTempPath();
@@ -160,6 +166,7 @@ public sealed class SystemFileSystem : IFileSystem
         }
     }
 
+    /// <inheritdoc/>
     public void Delete(string path)
     {
         try
@@ -171,6 +178,7 @@ public sealed class SystemFileSystem : IFileSystem
         }
     }
 
+    /// <inheritdoc/>
     public FileResult<string[]> ListDirectory(string path)
     {
         try
@@ -190,15 +198,20 @@ public sealed class SystemFileSystem : IFileSystem
         }
     }
 
+    /// <inheritdoc/>
     public string? RealPath(string path, bool followFinal = true)
         => FileIdentity.RealPath(path, followFinal);
 
+    /// <inheritdoc/>
     public bool IsLink(string path) => FileIdentity.IsLink(path);
 
+    /// <inheritdoc/>
     public bool SamePath(string? a, string? b) => FileIdentity.SamePath(a, b);
 
+    /// <inheritdoc/>
     public string FileName(string path) => Path.GetFileName(path);
 
+    /// <inheritdoc/>
     public string Join(string directory, string name) => Path.Join(directory, name);
 
     private sealed class ErrorStream(Stream inner) : Stream

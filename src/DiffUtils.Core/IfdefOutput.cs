@@ -4,7 +4,7 @@ using System.Text;
 namespace DiffUtils;
 
 /// <summary>Port of GNU diff's ifdef.c.</summary>
-public static class IfdefOutput
+internal static class IfdefOutput
 {
     private sealed class Group
     {

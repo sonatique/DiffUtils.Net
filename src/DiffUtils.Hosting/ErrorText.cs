@@ -3,8 +3,10 @@ namespace DiffUtils.Hosting;
 /// <summary>Turns .NET I/O exceptions into the strerror-style errors GNU prints.</summary>
 public static class ErrorText
 {
+    /// <summary>The text GNU prints for the error EX describes.</summary>
     public static string Describe(Exception ex) => Error(ex).Message;
 
+    /// <summary>The error EX describes.</summary>
     public static FileError Error(Exception ex)
     {
         switch (ex)

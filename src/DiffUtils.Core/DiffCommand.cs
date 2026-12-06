@@ -3,6 +3,7 @@ using System.Text;
 
 namespace DiffUtils;
 
+/// <summary>Port of GNU diff 3.12.</summary>
 public static class DiffCommand
 {
     private const string VersionText =

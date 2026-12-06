@@ -1,6 +1,6 @@
 namespace DiffUtils.Hosting;
 
-public static class FileIdentity
+internal static class FileIdentity
 {
     private const int MaxLinkHops = 40;
 

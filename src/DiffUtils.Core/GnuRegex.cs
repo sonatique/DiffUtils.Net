@@ -17,7 +17,7 @@ namespace DiffUtils;
 /// engine. The others need backtracking and get a match timeout, which
 /// surfaces as <see cref="RegexMatchTimeoutException"/>.
 /// </summary>
-public sealed class GnuRegex
+internal sealed class GnuRegex
 {
     public static readonly TimeSpan BacktrackingTimeout = TimeSpan.FromSeconds(2);
 
@@ -936,7 +936,7 @@ public sealed class GnuRegex
     }
 }
 
-public sealed class GnuRegexException : Exception
+internal sealed class GnuRegexException : Exception
 {
     public GnuRegexException(string message) : base(message)
     {

@@ -1,0 +1,135 @@
+const DiffUtils.DiffEngine.Different = 1 -> int
+const DiffUtils.DiffEngine.Success = 0 -> int
+const DiffUtils.DiffEngine.Trouble = 2 -> int
+DiffUtils.CmpCommand
+DiffUtils.Diff3Command
+DiffUtils.DiffCommand
+DiffUtils.DiffEngine
+DiffUtils.DiffException
+DiffUtils.DiffException.DiffException(int exitCode, string! errors) -> void
+DiffUtils.DiffException.Errors.get -> string!
+DiffUtils.DiffException.ExitCode.get -> int
+DiffUtils.FileError
+DiffUtils.FileError.FileError(DiffUtils.FileErrorKind Kind, string! Message) -> void
+DiffUtils.FileError.Kind.get -> DiffUtils.FileErrorKind
+DiffUtils.FileError.Kind.init -> void
+DiffUtils.FileError.Message.get -> string!
+DiffUtils.FileError.Message.init -> void
+DiffUtils.FileErrorException
+DiffUtils.FileErrorException.Error.get -> DiffUtils.FileError!
+DiffUtils.FileErrorException.FileErrorException(DiffUtils.FileError! error) -> void
+DiffUtils.FileErrorKind
+DiffUtils.FileErrorKind.Io = 7 -> DiffUtils.FileErrorKind
+DiffUtils.FileErrorKind.IsDirectory = 3 -> DiffUtils.FileErrorKind
+DiffUtils.FileErrorKind.NameTooLong = 4 -> DiffUtils.FileErrorKind
+DiffUtils.FileErrorKind.NotDirectory = 2 -> DiffUtils.FileErrorKind
+DiffUtils.FileErrorKind.NotFound = 0 -> DiffUtils.FileErrorKind
+DiffUtils.FileErrorKind.Other = 8 -> DiffUtils.FileErrorKind
+DiffUtils.FileErrorKind.OutOfMemory = 6 -> DiffUtils.FileErrorKind
+DiffUtils.FileErrorKind.PermissionDenied = 1 -> DiffUtils.FileErrorKind
+DiffUtils.FileErrorKind.TooLarge = 5 -> DiffUtils.FileErrorKind
+DiffUtils.FileKind
+DiffUtils.FileKind.BlockSpecial = 6 -> DiffUtils.FileKind
+DiffUtils.FileKind.CharacterSpecial = 5 -> DiffUtils.FileKind
+DiffUtils.FileKind.Directory = 2 -> DiffUtils.FileKind
+DiffUtils.FileKind.Fifo = 7 -> DiffUtils.FileKind
+DiffUtils.FileKind.Nonexistent = 0 -> DiffUtils.FileKind
+DiffUtils.FileKind.Other = 9 -> DiffUtils.FileKind
+DiffUtils.FileKind.Regular = 1 -> DiffUtils.FileKind
+DiffUtils.FileKind.Socket = 8 -> DiffUtils.FileKind
+DiffUtils.FileKind.Stdin = 3 -> DiffUtils.FileKind
+DiffUtils.FileKind.Symlink = 4 -> DiffUtils.FileKind
+DiffUtils.FileResult<T>
+DiffUtils.FileResult<T>.Error.get -> DiffUtils.FileError?
+DiffUtils.FileResult<T>.FileResult() -> void
+DiffUtils.FileResult<T>.Ok.get -> bool
+DiffUtils.FileResult<T>.Value.get -> T?
+DiffUtils.FileStatus
+DiffUtils.FileStatus.FileStatus(DiffUtils.FileKind Kind, long Size, System.DateTime LastWriteUtc, string? LinkTarget = null) -> void
+DiffUtils.FileStatus.Kind.get -> DiffUtils.FileKind
+DiffUtils.FileStatus.Kind.init -> void
+DiffUtils.FileStatus.LastWriteUtc.get -> System.DateTime
+DiffUtils.FileStatus.LastWriteUtc.init -> void
+DiffUtils.FileStatus.LinkTarget.get -> string?
+DiffUtils.FileStatus.LinkTarget.init -> void
+DiffUtils.FileStatus.Size.get -> long
+DiffUtils.FileStatus.Size.init -> void
+DiffUtils.FileTooLargeException
+DiffUtils.FileTooLargeException.FileTooLargeException() -> void
+DiffUtils.Flavor
+DiffUtils.Flavor.Glibc = 0 -> DiffUtils.Flavor
+DiffUtils.Flavor.Msys = 1 -> DiffUtils.Flavor
+DiffUtils.Host
+DiffUtils.HostSettings
+DiffUtils.HostSettings.Clock.get -> System.TimeProvider!
+DiffUtils.HostSettings.Clock.init -> void
+DiffUtils.HostSettings.Collation.get -> System.Collections.Generic.IComparer<string!>?
+DiffUtils.HostSettings.Collation.init -> void
+DiffUtils.HostSettings.Editor.get -> string!
+DiffUtils.HostSettings.Editor.init -> void
+DiffUtils.HostSettings.FileSystem.get -> DiffUtils.IFileSystem!
+DiffUtils.HostSettings.FileSystem.init -> void
+DiffUtils.HostSettings.Flavor.get -> DiffUtils.Flavor
+DiffUtils.HostSettings.Flavor.init -> void
+DiffUtils.HostSettings.Locale.get -> DiffUtils.LocaleSettings!
+DiffUtils.HostSettings.Locale.init -> void
+DiffUtils.HostSettings.OutputIsTerminal.get -> bool
+DiffUtils.HostSettings.OutputIsTerminal.init -> void
+DiffUtils.HostSettings.PosixlyCorrect.get -> bool
+DiffUtils.HostSettings.PosixlyCorrect.init -> void
+DiffUtils.HostSettings.RunProgram.get -> System.Func<string!, string!, int>!
+DiffUtils.HostSettings.RunProgram.init -> void
+DiffUtils.HostSettings.UtcOffset.get -> System.Func<System.DateTime, System.TimeSpan>!
+DiffUtils.HostSettings.UtcOffset.init -> void
+DiffUtils.IFileSystem
+DiffUtils.IFileSystem.CreateTemporaryFile(string! prefix) -> DiffUtils.FileResult<(string! Path, System.IO.Stream! Stream)>
+DiffUtils.IFileSystem.Delete(string! path) -> void
+DiffUtils.IFileSystem.FileName(string! path) -> string!
+DiffUtils.IFileSystem.IsLink(string! path) -> bool
+DiffUtils.IFileSystem.Join(string! directory, string! name) -> string!
+DiffUtils.IFileSystem.ListDirectory(string! path) -> DiffUtils.FileResult<string![]!>
+DiffUtils.IFileSystem.OpenRead(string! path) -> DiffUtils.FileResult<System.IO.Stream!>
+DiffUtils.IFileSystem.OpenStandardInput() -> System.IO.Stream!
+DiffUtils.IFileSystem.OpenWrite(string! path) -> DiffUtils.FileResult<System.IO.Stream!>
+DiffUtils.IFileSystem.RealPath(string! path, bool followFinal = true) -> string?
+DiffUtils.IFileSystem.SamePath(string? a, string? b) -> bool
+DiffUtils.IFileSystem.Status(string! path, bool followLinks) -> DiffUtils.FileResult<DiffUtils.FileStatus!>
+DiffUtils.LocaleSettings
+DiffUtils.LocaleSettings.Collate.get -> string!
+DiffUtils.LocaleSettings.Collate.init -> void
+DiffUtils.LocaleSettings.Ctype.get -> string!
+DiffUtils.LocaleSettings.Ctype.init -> void
+DiffUtils.LocaleSettings.Messages.get -> string!
+DiffUtils.LocaleSettings.Messages.init -> void
+DiffUtils.LocaleSettings.Time.get -> string!
+DiffUtils.LocaleSettings.Time.init -> void
+DiffUtils.OutputStyle
+DiffUtils.OutputStyle.Context = 2 -> DiffUtils.OutputStyle
+DiffUtils.OutputStyle.Ed = 4 -> DiffUtils.OutputStyle
+DiffUtils.OutputStyle.ForwardEd = 5 -> DiffUtils.OutputStyle
+DiffUtils.OutputStyle.Ifdef = 7 -> DiffUtils.OutputStyle
+DiffUtils.OutputStyle.Normal = 1 -> DiffUtils.OutputStyle
+DiffUtils.OutputStyle.Rcs = 6 -> DiffUtils.OutputStyle
+DiffUtils.OutputStyle.Sdiff = 8 -> DiffUtils.OutputStyle
+DiffUtils.OutputStyle.Unified = 3 -> DiffUtils.OutputStyle
+DiffUtils.OutputStyle.Unspecified = 0 -> DiffUtils.OutputStyle
+DiffUtils.SdiffCommand
+static DiffUtils.CmpCommand.Run(string! programName, string![]! args, System.IO.Stream! stdout, System.IO.Stream! stderr, DiffUtils.HostSettings? settings = null) -> int
+static DiffUtils.Diff3Command.Run(string! programName, string![]! args, System.IO.Stream! stdout, System.IO.Stream! stderr, DiffUtils.HostSettings? settings = null) -> int
+static DiffUtils.DiffCommand.Run(string! programName, string![]! args, System.IO.Stream! stdout, System.IO.Stream! stderr, DiffUtils.HostSettings? settings = null) -> int
+static DiffUtils.DiffEngine.Diff2Files(string! path0, string! path1, DiffUtils.OutputStyle style = DiffUtils.OutputStyle.Unified, DiffUtils.HostSettings? settings = null) -> string!
+static DiffUtils.DiffEngine.Diff2Files(string! path0, string! path1, DiffUtils.OutputStyle style, out int exitCode, out string! errors, DiffUtils.HostSettings? settings = null) -> string!
+static DiffUtils.DiffEngine.Diff2Streams(System.IO.Stream! input0, System.IO.Stream! input1, System.IO.Stream! output, DiffUtils.OutputStyle style = DiffUtils.OutputStyle.Unified, DiffUtils.HostSettings? settings = null) -> int
+static DiffUtils.DiffEngine.Diff2Streams(System.IO.Stream! input0, System.IO.Stream! input1, System.IO.Stream! output, System.IO.Stream! error, DiffUtils.OutputStyle style = DiffUtils.OutputStyle.Unified, DiffUtils.HostSettings? settings = null) -> int
+static DiffUtils.FileError.NotFound.get -> DiffUtils.FileError!
+static DiffUtils.FileError.OutOfMemory.get -> DiffUtils.FileError!
+static DiffUtils.FileError.TooLarge.get -> DiffUtils.FileError!
+static DiffUtils.FileResult<T>.implicit operator DiffUtils.FileResult<T>(DiffUtils.FileError! error) -> DiffUtils.FileResult<T>
+static DiffUtils.FileResult<T>.implicit operator DiffUtils.FileResult<T>(T value) -> DiffUtils.FileResult<T>
+static DiffUtils.Host.Configure(DiffUtils.HostSettings! settings) -> void
+static DiffUtils.Host.Encode(string! text) -> byte[]!
+static DiffUtils.Host.Settings.get -> DiffUtils.HostSettings!
+static DiffUtils.Host.TextEncoding.get -> System.Text.Encoding!
+static DiffUtils.Host.Use(DiffUtils.HostSettings! settings) -> System.IDisposable!
+static DiffUtils.LocaleSettings.Resolve(System.Func<string!, string?>! variable) -> DiffUtils.LocaleSettings!
+static DiffUtils.SdiffCommand.Run(string! programName, string![]! args, System.IO.Stream! stdout, System.IO.Stream! stderr, DiffUtils.HostSettings? settings = null) -> int

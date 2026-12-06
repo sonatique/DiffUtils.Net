@@ -1,13 +1,13 @@
 namespace DiffUtils;
 
-public enum ArgKind
+internal enum ArgKind
 {
     None,
     Required,
     Optional,
 }
 
-public sealed class LongOption
+internal sealed class LongOption
 {
     public string Name = "";
     public ArgKind Kind;
@@ -21,20 +21,20 @@ public sealed class LongOption
     }
 }
 
-public sealed class ParsedOption
+internal sealed class ParsedOption
 {
     public string Id = "";
     public string? Value;
 }
 
-public sealed class GetoptResult
+internal sealed class GetoptResult
 {
     public List<ParsedOption> Options = new();
     public List<string> Operands = new();
     public List<string> OptionTokens = new();
 }
 
-public sealed class GetoptException : Exception
+internal sealed class GetoptException : Exception
 {
     public GetoptException(string message) : base(message) { }
 }
@@ -43,7 +43,7 @@ public sealed class GetoptException : Exception
 /// A small GNU getopt_long workalike: option permutation, long-option
 /// abbreviation, and optional arguments attached with '='.
 /// </summary>
-public static class Getopt
+internal static class Getopt
 {
     private static bool Glibc => Host.Settings.Flavor == Flavor.Glibc;
 

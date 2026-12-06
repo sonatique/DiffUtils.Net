@@ -5,28 +5,41 @@ namespace DiffUtils;
 /// <summary>Why a file operation failed.</summary>
 public enum FileErrorKind
 {
+    /// <summary>ENOENT.</summary>
     NotFound,
+    /// <summary>EACCES.</summary>
     PermissionDenied,
+    /// <summary>ENOTDIR.</summary>
     NotDirectory,
+    /// <summary>EISDIR.</summary>
     IsDirectory,
+    /// <summary>ENAMETOOLONG.</summary>
     NameTooLong,
+    /// <summary>EFBIG.</summary>
     TooLarge,
+    /// <summary>ENOMEM.</summary>
     OutOfMemory,
+    /// <summary>EIO.</summary>
     Io,
+    /// <summary>Any other error.</summary>
     Other,
 }
 
 /// <summary>A failed file operation: what went wrong and the text diff prints for it.</summary>
 public sealed record FileError(FileErrorKind Kind, string Message)
 {
+    /// <summary>ENOENT.</summary>
     public static FileError NotFound { get; } = new(FileErrorKind.NotFound, "No such file or directory");
+    /// <summary>EFBIG.</summary>
     public static FileError TooLarge { get; } = new(FileErrorKind.TooLarge, "File too large");
+    /// <summary>ENOMEM.</summary>
     public static FileError OutOfMemory { get; } = new(FileErrorKind.OutOfMemory, "memory exhausted");
 }
 
 /// <summary>Thrown by streams of an <see cref="IFileSystem"/> when reading fails.</summary>
 public sealed class FileErrorException(FileError error) : IOException(error.Message)
 {
+    /// <summary>The error.</summary>
     public FileError Error { get; } = error;
 }
 
@@ -39,21 +52,28 @@ public readonly struct FileResult<T>
         Error = error;
     }
 
+    /// <summary>The value, when <see cref="Ok"/>.</summary>
     public T? Value { get; }
 
+    /// <summary>The error, when not <see cref="Ok"/>.</summary>
     public FileError? Error { get; }
 
+    /// <summary>True when the operation succeeded.</summary>
     [MemberNotNullWhen(true, nameof(Value))]
     [MemberNotNullWhen(false, nameof(Error))]
     public bool Ok => Error is null;
 
+    /// <summary>A success with VALUE.</summary>
     public static implicit operator FileResult<T>(T value) => new(value, null);
 
+    /// <summary>A failure with ERROR.</summary>
     public static implicit operator FileResult<T>(FileError error) => new(default, error);
 }
 
 /// <summary>What a file is, as stat or lstat reports it.</summary>
+/// <param name="Kind">The type of the file.</param>
 /// <param name="Size">Length in bytes, or -1 for a directory.</param>
+/// <param name="LastWriteUtc">Time of the last change to the content.</param>
 /// <param name="LinkTarget">Target of a symbolic link, when Kind is Symlink.</param>
 public sealed record FileStatus(FileKind Kind, long Size, DateTime LastWriteUtc,
                                 string? LinkTarget = null);
@@ -97,6 +117,7 @@ public interface IFileSystem
     /// </summary>
     string? RealPath(string path, bool followFinal = true);
 
+    /// <summary>True when PATH is a symbolic link.</summary>
     bool IsLink(string path);
 
     /// <summary>True when both paths are non-null and name the same file.</summary>
@@ -105,6 +126,7 @@ public interface IFileSystem
     /// <summary>The last component of PATH.</summary>
     string FileName(string path);
 
+    /// <summary>The path of the entry NAME in DIRECTORY.</summary>
     string Join(string directory, string name);
 }
 

@@ -12,7 +12,7 @@ public static class Program
         // would otherwise use the OEM code page and mangle non-ASCII text.
         try
         {
-            Console.OutputEncoding = DiffUtils.Locale.TextEncoding;
+            Console.OutputEncoding = Host.TextEncoding;
         }
         catch
         {
@@ -102,7 +102,7 @@ public static class Program
 
     private static void Write(Stream stream, string text)
     {
-        byte[] bytes = DiffUtils.Locale.Encode(text);
+        byte[] bytes = Host.Encode(text);
         stream.Write(bytes, 0, bytes.Length);
         stream.Flush();
     }

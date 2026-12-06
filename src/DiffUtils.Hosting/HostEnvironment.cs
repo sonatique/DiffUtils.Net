@@ -7,6 +7,10 @@ namespace DiffUtils.Hosting;
 /// <summary>Builds the library's host settings from this process and machine.</summary>
 public static class HostEnvironment
 {
+    /// <summary>
+    /// Settings from the environment variables, the terminal, the time zone
+    /// and the file system of this process.
+    /// </summary>
     public static HostSettings Settings()
     {
         // Use the platform's native collation: NLS on Windows, ICU elsewhere.

@@ -9,7 +9,7 @@ namespace DiffUtils;
 /// File reading, prefix/suffix detection, and equivalence-class construction.
 /// This is a byte-for-byte port of GNU diff's io.c (C locale, unibyte path).
 /// </summary>
-public static class Io
+internal static class Io
 {
     private const int BinaryProbeSize = 65536;
 

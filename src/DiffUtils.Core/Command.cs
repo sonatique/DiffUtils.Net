@@ -1,11 +1,11 @@
 namespace DiffUtils;
 
-public sealed class UsageException : Exception
+internal sealed class UsageException : Exception
 {
     public UsageException(string? message) : base(message ?? "") { }
 }
 
-public sealed class FatalException : Exception
+internal sealed class FatalException : Exception
 {
     public FatalException(string message) : base(message) { }
 }

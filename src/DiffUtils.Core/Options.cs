@@ -1,19 +1,29 @@
 namespace DiffUtils;
 
+/// <summary>The output format, as diff's options select it.</summary>
 public enum OutputStyle
 {
+    /// <summary>The default, which is <see cref="Normal"/>.</summary>
     Unspecified,
+    /// <summary>The default format.</summary>
     Normal,
+    /// <summary>-c.</summary>
     Context,
+    /// <summary>-u.</summary>
     Unified,
+    /// <summary>-e.</summary>
     Ed,
+    /// <summary>-f.</summary>
     ForwardEd,
+    /// <summary>-n.</summary>
     Rcs,
+    /// <summary>-D.</summary>
     Ifdef,
+    /// <summary>-y.</summary>
     Sdiff,
 }
 
-public enum WhiteSpace
+internal enum WhiteSpace
 {
     None = 0,
     TabExpansion = 1,
@@ -23,14 +33,14 @@ public enum WhiteSpace
     AllSpace = 5,
 }
 
-public enum ColorsStyle
+internal enum ColorsStyle
 {
     Never,
     Auto,
     Always,
 }
 
-public enum Changes
+internal enum Changes
 {
     Unchanged = 0,
     Old = 1,
@@ -42,7 +52,7 @@ public enum Changes
 /// Command line options for the diff program.  Mirrors the global variables
 /// in GNU diff's diff.h / diff.c.
 /// </summary>
-public sealed class DiffOptions
+internal sealed class DiffOptions
 {
     public OutputStyle Style = OutputStyle.Unspecified;
     public WhiteSpace IgnoreWhiteSpace = WhiteSpace.None;

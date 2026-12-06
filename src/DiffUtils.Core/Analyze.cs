@@ -1,6 +1,6 @@
 namespace DiffUtils;
 
-public sealed class Change
+internal sealed class Change
 {
     public Change? Link;
     public long Inserted;
@@ -11,7 +11,7 @@ public sealed class Change
 }
 
 /// <summary>Port of GNU diff's analyze.c and gnulib diffseq.h.</summary>
-public static class Analyze
+internal static class Analyze
 {
     private sealed class Partition
     {

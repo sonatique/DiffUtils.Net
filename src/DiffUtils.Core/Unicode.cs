@@ -9,7 +9,7 @@ namespace DiffUtils;
 /// use newlib for BMP characters and bundled gnulib tables above the BMP;
 /// the generated tables in UnicodeTables.g.cs hold both.
 /// </summary>
-public static class Unicode
+internal static class Unicode
 {
     /// <summary>True when the effective locale uses UTF-8, like MB_CUR_MAX &gt; 1.</summary>
     public static bool Utf8 => Host.LocaleState.UnicodeUtf8;
@@ -244,7 +244,7 @@ public static class Unicode
     }
 }
 
-public readonly struct Mcel
+internal readonly struct Mcel
 {
     public readonly int Ch;
     public readonly byte Err;

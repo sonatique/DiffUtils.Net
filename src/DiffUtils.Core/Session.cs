@@ -2,7 +2,7 @@
 
 namespace DiffUtils;
 
-public sealed class Comparison
+internal sealed class Comparison
 {
     public FileData[] File = { new(), new() };
     public Comparison? Parent;
@@ -19,7 +19,7 @@ public sealed class Comparison
     }
 }
 
-public sealed class Output
+internal sealed class Output
 {
     private readonly Stream _stream;
     private readonly byte[] _buffer = new byte[1 << 16];
@@ -72,7 +72,7 @@ public sealed class Output
     }
 }
 
-public sealed class Session
+internal sealed class Session
 {
     public DiffOptions Opt;
     public Output Out;

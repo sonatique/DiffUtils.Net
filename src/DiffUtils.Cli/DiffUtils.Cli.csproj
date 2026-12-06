@@ -8,6 +8,8 @@
     <RootNamespace>DiffUtils.Cli</RootNamespace>
     <AssemblyName>diffutils</AssemblyName>
     <InvariantGlobalization>false</InvariantGlobalization>
+    <IsPackable>false</IsPackable>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\DiffUtils.Core\DiffUtils.Core.csproj" />
