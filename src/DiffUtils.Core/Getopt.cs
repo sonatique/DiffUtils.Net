@@ -61,6 +61,12 @@ internal static class Getopt
             if (endOptions || arg.Length == 0 || arg == "-" || arg[0] != '-')
             {
                 result.Operands.Add(arg);
+                if (!endOptions && Host.Settings.PosixlyCorrect)
+                {
+                    for (i++; i < args.Length; i++)
+                        result.Operands.Add(args[i]);
+                    break;
+                }
                 continue;
             }
 
@@ -89,7 +95,7 @@ internal static class Getopt
                 if (match == null)
                     throw new GetoptException(Glibc
                         ? $"unrecognized option '{arg}'"
-                        : $"unknown option -- {name}");
+                        : $"unknown option -- {body}");
 
                 string? value = null;
                 result.OptionTokens.Add(arg);
@@ -97,8 +103,9 @@ internal static class Getopt
                 {
                     case ArgKind.None:
                         if (attached != null)
-                            throw new GetoptException(
-                                $"option '--{match.Name}' doesn't allow an argument");
+                            throw new GetoptException(Glibc
+                                ? $"option '--{match.Name}' doesn't allow an argument"
+                                : $"option doesn't take an argument -- {match.Name}");
                         break;
 
                     case ArgKind.Optional:
@@ -114,8 +121,9 @@ internal static class Getopt
                             result.OptionTokens.Add(value);
                         }
                         else
-                            throw new GetoptException(
-                                $"option '--{match.Name}' requires an argument");
+                            throw new GetoptException(Glibc
+                                ? $"option '--{match.Name}' requires an argument"
+                                : $"option requires an argument -- {name}");
                         break;
                 }
 

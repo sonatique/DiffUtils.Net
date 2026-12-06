@@ -97,3 +97,5 @@ for args in diff_cases:
     check("diff", args)
 
 print("cases", cases, "fails", fails, flush=True)
+if fails:
+    sys.exit(1)

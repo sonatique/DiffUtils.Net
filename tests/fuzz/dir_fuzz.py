@@ -73,3 +73,5 @@ for i in range(15):
     check("dir-file",["L","L/a.txt"])
 print("cases",cases,"failures",fails)
 
+if fails:
+    sys.exit(1)

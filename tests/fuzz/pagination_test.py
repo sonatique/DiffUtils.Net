@@ -87,3 +87,5 @@ check("stdin2",["-l",os.path.join(t,"one_a"),"-"],b"y\n")
 check("longheader",["-l","--label="+("Z"*80),os.path.join(t,"one_a"),os.path.join(t,"one_b")])
 check("shortheader",["-l","-u","-L","L","-L","R",os.path.join(t,"one_a"),os.path.join(t,"one_b")])
 print("cases",cases,"failures",fails)
+if fails:
+    sys.exit(1)

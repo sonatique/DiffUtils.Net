@@ -38,7 +38,8 @@ public sealed record HostSettings
 
     /// <summary>
     /// Order of file names under LC_COLLATE, as strcoll gives it; null
-    /// means byte order, as in the C locale.
+    /// means byte order, as in the C locale. This is the only ordering knob
+    /// Core reads; <see cref="LocaleSettings.Collate"/> is its locale name.
     /// </summary>
     public IComparer<string>? Collation { get; init; }
 
@@ -59,7 +60,11 @@ public sealed record LocaleSettings
     /// <summary>LC_CTYPE: the character set and character classes.</summary>
     public string Ctype { get; init; } = "C";
 
-    /// <summary>LC_COLLATE: the order of file names.</summary>
+    /// <summary>
+    /// LC_COLLATE: the locale name. Core does not read this; ordering comes
+    /// from <see cref="HostSettings.Collation"/>, which a host derives from
+    /// this name.
+    /// </summary>
     public string Collate { get; init; } = "C";
 
     /// <summary>LC_MESSAGES: the wording of some messages.</summary>
@@ -113,7 +118,7 @@ public static class Host
     private static Context? _global;
     private static readonly AsyncLocal<Context?> Scoped = new();
     // Set before a scope's first use on the thread that creates it.
-    private static bool _anyScope;
+    private static volatile bool _anyScope;
 
     private static Context Current
     {
@@ -144,13 +149,13 @@ public static class Host
 
     /// <summary>
     /// Sets the process-wide settings. Throws <see cref="InvalidOperationException"/>
-    /// when they are already set or in use.
+    /// when they are already set.
     /// </summary>
     public static void Configure(HostSettings settings)
     {
         ArgumentNullException.ThrowIfNull(settings);
         if (Interlocked.CompareExchange(ref _global, new Context(settings), null) != null)
-            throw new InvalidOperationException("Host settings are already in use.");
+            throw new InvalidOperationException("Host settings are already set.");
     }
 
     /// <summary>
@@ -160,9 +165,9 @@ public static class Host
     public static IDisposable Use(HostSettings settings)
     {
         ArgumentNullException.ThrowIfNull(settings);
-        _anyScope = true;
         var scope = new Scope(Scoped.Value);
         Scoped.Value = new Context(settings);
+        _anyScope = true;
         return scope;
     }
 

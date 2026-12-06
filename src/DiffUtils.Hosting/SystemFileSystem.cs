@@ -15,7 +15,7 @@ public sealed class SystemFileSystem : IFileSystem
     // Cygwin reports the current time, in whole seconds, as a device's mtime.
     private static DateTime DeviceTime()
     {
-        DateTime now = DateTime.UtcNow;
+        DateTime now = Host.Settings.Clock.GetUtcNow().UtcDateTime;
         return now.AddTicks(-(now.Ticks % TimeSpan.TicksPerSecond));
     }
 
@@ -89,7 +89,9 @@ public sealed class SystemFileSystem : IFileSystem
     {
         try
         {
-            return File.ResolveLinkTarget(path, returnFinalTarget: false)?.FullName;
+            // The target as stored in the link, not resolved to a full path.
+            // GNU compares and prints the stored text.
+            return new FileInfo(path).LinkTarget;
         }
         catch
         {
@@ -116,7 +118,8 @@ public sealed class SystemFileSystem : IFileSystem
     }
 
     /// <inheritdoc/>
-    public Stream OpenStandardInput() => new ErrorStream(Console.OpenStandardInput());
+    public Stream OpenStandardInput() =>
+        new NonClosingStream(new ErrorStream(Console.OpenStandardInput()));
 
     /// <inheritdoc/>
     public FileResult<Stream> OpenWrite(string path)
@@ -153,7 +156,16 @@ public sealed class SystemFileSystem : IFileSystem
             string path = name.ToString();
             try
             {
-                return (path, new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.Read));
+                var options = new FileStreamOptions
+                {
+                    Mode = FileMode.CreateNew,
+                    Access = FileAccess.Write,
+                    Share = FileShare.Read,
+                };
+                // mkstemp creates private files; .NET's default is 0666 & ~umask.
+                if (!OperatingSystem.IsWindows())
+                    options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+                return (path, new FileStream(path, options));
             }
             catch (IOException) when (attempt < 100 && File.Exists(path))
             {
@@ -213,6 +225,38 @@ public sealed class SystemFileSystem : IFileSystem
 
     /// <inheritdoc/>
     public string Join(string directory, string name) => Path.Join(directory, name);
+
+    private sealed class NonClosingStream(Stream inner) : Stream
+    {
+        public override bool CanRead => inner.CanRead;
+        public override bool CanSeek => inner.CanSeek;
+        public override bool CanWrite => false;
+        public override long Length => inner.Length;
+
+        public override long Position
+        {
+            get => inner.Position;
+            set => inner.Position = value;
+        }
+
+        public override int Read(byte[] buffer, int offset, int count)
+            => inner.Read(buffer, offset, count);
+
+        public override int Read(Span<byte> buffer) => inner.Read(buffer);
+
+        public override int ReadByte() => inner.ReadByte();
+
+        public override long Seek(long offset, SeekOrigin origin) => inner.Seek(offset, origin);
+
+        public override void Flush() { }
+
+        public override void SetLength(long value) => throw new NotSupportedException();
+
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+        // Standard input belongs to the process, not to one command.
+        protected override void Dispose(bool disposing) { }
+    }
 
     private sealed class ErrorStream(Stream inner) : Stream
     {

@@ -103,7 +103,7 @@ public static class DiffCommand
         bool widthSpecified = false;
         bool tabsizeSpecified = false;
         string? fromFile = null, toFile = null;
-        var excludePatterns = new List<string>();
+        var excludePatterns = new List<(string Pattern, bool IgnoreCase)>();
         var ignorePatterns = new List<string>();
         var functionPatterns = new List<string>();
 
@@ -211,9 +211,9 @@ public static class DiffCommand
                         io.Write(VersionText);
                         return 0;
                     case "w": opt.IgnoreWhiteSpace = WhiteSpace.AllSpace; break;
-                    case "x": excludePatterns.Add(value!); break;
+                    case "x": excludePatterns.Add((value!, opt.IgnoreFileNameCase)); break;
                     case "X":
-                        ReadExcludeFile(value!, excludePatterns);
+                        ReadExcludeFile(value!, excludePatterns, opt.IgnoreFileNameCase);
                         break;
                     case "y": SpecifyStyle(opt, OutputStyle.Sdiff); break;
                     case "W":
@@ -416,7 +416,8 @@ public static class DiffCommand
         return exitStatus;
     }
 
-    private static void ReadExcludeFile(string path, List<string> patterns)
+    private static void ReadExcludeFile(string path, List<(string Pattern, bool IgnoreCase)> patterns,
+                                        bool ignoreCase)
     {
         FileResult<Stream> opened = Host.Settings.FileSystem.OpenRead(path);
         if (!opened.Ok)
@@ -425,7 +426,7 @@ public static class DiffCommand
         {
             using var reader = new StreamReader(opened.Value);
             while (reader.ReadLine() is { } line)
-                patterns.Add(line);
+                patterns.Add((line, ignoreCase));
         }
         catch (FileErrorException ex)
         {

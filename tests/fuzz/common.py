@@ -5,9 +5,16 @@ from pathlib import Path
 ORACLE = os.environ.get("DIFFUTILS_ORACLE", r"C:\Program Files\Git\usr\bin")
 _repo = Path(__file__).resolve().parents[2]
 _suffix = ".exe" if os.name == "nt" else ""
-OURS = os.environ.get(
-    "DIFFUTILS_OURS",
-    str(_repo / "src" / "DiffUtils.Cli" / "bin" / "Debug" / "net9.0" / ("diffutils" + _suffix)))
+_exe = "diffutils" + _suffix
+OURS = os.environ.get("DIFFUTILS_OURS")
+if OURS is None:
+    for _config in ("Release", "Debug"):
+        _candidate = _repo / "src" / "DiffUtils.Cli" / "bin" / _config / "net9.0" / _exe
+        if _candidate.exists():
+            OURS = str(_candidate)
+            break
+    else:
+        OURS = str(_repo / "src" / "DiffUtils.Cli" / "bin" / "Debug" / "net9.0" / _exe)
 
 def oracle(tool):
     return os.path.join(ORACLE, tool + _suffix)

@@ -164,6 +164,9 @@ public static class DiffEngine
                                     out int exitCode, out string errors,
                                     HostSettings? settings = null)
     {
+        ArgumentNullException.ThrowIfNull(path0);
+        ArgumentNullException.ThrowIfNull(path1);
+
         using IDisposable? scope = settings is null ? null : Host.Use(settings);
         var options = new DiffOptions
         {
@@ -304,7 +307,10 @@ public static class DiffEngine
             var other = f == 0 ? f1 : f0;
             if ((opt.NewFile || (f == 0 && opt.UnidirectionalNewFile))
                 && file.Kind == FileKind.Nonexistent
-                && other.Kind != FileKind.Nonexistent)
+                && other.Kind != FileKind.Nonexistent
+                && (file.Error is null
+                    || file.Error.Kind is FileErrorKind.NotFound
+                                             or FileErrorKind.NotDirectory))
             {
                 file.Kind = other.Kind == FileKind.Stdin
                     ? FileKind.Regular
@@ -343,7 +349,7 @@ public static class DiffEngine
             f1.Desc = sameFiles ? f0.Desc : f0.Desc + 1;
         if (sameFiles && opt.NoDiffMeansNoOutput)
         {
-            if (opt.ReportIdenticalFiles)
+            if (opt.ReportIdenticalFiles && !f0.IsDirectory)
                 ReportIdentical(s, f0, f1);
             return Success;
         }
@@ -431,7 +437,7 @@ public static class DiffEngine
         }
 
         int result = Diff2Files(s, f0, f1, !topLevel);
-        if (result == Success && opt.ReportIdenticalFiles)
+        if (result == Success && opt.ReportIdenticalFiles && !f0.IsDirectory)
             ReportIdentical(s, f0, f1);
         return result;
     }
@@ -608,15 +614,17 @@ public static class DiffEngine
 
     private static bool IsExcluded(DiffOptions opt, string name)
     {
-        foreach (string pattern in opt.ExcludePatterns)
+        foreach ((string pattern, bool ignoreCase) in opt.ExcludePatterns)
         {
-            if (GlobMatch(pattern, name)) return true;
+            if (GlobMatch(pattern, name, ignoreCase)) return true;
         }
         return false;
     }
 
-    private static bool GlobMatch(string pattern, string text)
+    private static bool GlobMatch(string pattern, string text, bool ignoreCase)
     {
+        char Fold(char c) => ignoreCase ? char.ToLowerInvariant(c) : c;
+
         int p = 0, t = 0;
         int starP = -1, starT = 0;
         while (t < text.Length)
@@ -630,7 +638,7 @@ public static class DiffEngine
                     starT = t;
                     continue;
                 }
-                if (pc == '?' || pc == text[t])
+                if (pc == '?' || Fold(pc) == Fold(text[t]))
                 {
                     p++;
                     t++;
@@ -648,13 +656,14 @@ public static class DiffEngine
                         {
                             if (k + 2 < end && pattern[k + 1] == '-')
                             {
-                                if (pattern[k] <= text[t] && text[t] <= pattern[k + 2])
+                                if (Fold(pattern[k]) <= Fold(text[t])
+                                    && Fold(text[t]) <= Fold(pattern[k + 2]))
                                     hit = true;
                                 k += 3;
                             }
                             else
                             {
-                                if (pattern[k] == text[t]) hit = true;
+                                if (Fold(pattern[k]) == Fold(text[t])) hit = true;
                                 k++;
                             }
                         }

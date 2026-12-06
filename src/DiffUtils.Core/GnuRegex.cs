@@ -28,19 +28,35 @@ internal sealed class GnuRegex
         pattern = Locale.PatternText(pattern);
         int groupCount = CountGroups(pattern);
         string translated = Translate(pattern, groupCount, out bool needsBacktracking);
+        _regex = Compile(translated, needsBacktracking);
+    }
+
+    private static Regex Compile(string translated, bool needsBacktracking)
+    {
         if (!needsBacktracking)
         {
             try
             {
-                _regex = new Regex(translated,
-                                   RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);
-                return;
+                return new Regex(translated,
+                                 RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);
             }
             catch (NotSupportedException)
             {
+                // The pattern needs the backtracking engine after all.
+            }
+            catch (RegexParseException ex)
+            {
+                throw new GnuRegexException(MapError(ex));
             }
         }
-        _regex = new Regex(translated, RegexOptions.CultureInvariant, BacktrackingTimeout);
+        try
+        {
+            return new Regex(translated, RegexOptions.CultureInvariant, BacktrackingTimeout);
+        }
+        catch (RegexParseException ex)
+        {
+            throw new GnuRegexException(MapError(ex));
+        }
     }
 
     private static readonly UTF8Encoding StrictUtf8 = new(false, true);
@@ -392,15 +408,6 @@ internal sealed class GnuRegex
                     i++;
                     break;
             }
-        }
-
-        try
-        {
-            _ = new Regex(sb.ToString(), RegexOptions.CultureInvariant);
-        }
-        catch (RegexParseException ex)
-        {
-            throw new GnuRegexException(MapError(ex));
         }
 
         needsBacktracking = backtracking;

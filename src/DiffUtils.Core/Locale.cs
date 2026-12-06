@@ -68,7 +68,7 @@ internal sealed class LocaleState
         Print = BuildTable(LocaleSbcs.Print, IsPrintCore);
         Width = BuildWidth();
         Lower = BuildLower();
-        UnicodeUtf8 = Unicode.IsUtf8Locale(Ctype);
+        UnicodeUtf8 = Utf8;
         HardTimeLocale = Unicode.IsHardLocale(settings.Locale.Time);
         HardMessagesLocale = Unicode.IsHardLocale(settings.Locale.Messages);
     }
@@ -166,7 +166,13 @@ internal sealed class LocaleState
     public int CompareCase(string a, string b)
     {
         if (!HasSbcs)
-            return string.Compare(a, b, StringComparison.OrdinalIgnoreCase);
+        {
+            // C/POSIX folds ASCII bytes only; UTF-8 and other multibyte
+            // locales lower wide characters, as mbscasecmp does.
+            return Utf8 || Multibyte != null
+                ? CompareLowered(a, b)
+                : CompareAsciiCaseBytes(a, b);
+        }
 
         byte[] ea = Encode(a);
         byte[] eb = Encode(b);
@@ -179,6 +185,34 @@ internal sealed class LocaleState
                 return x < y ? -1 : 1;
         }
         return ea.Length.CompareTo(eb.Length);
+    }
+
+    private int CompareAsciiCaseBytes(string a, string b)
+    {
+        byte[] ea = Encode(a);
+        byte[] eb = Encode(b);
+        int n = Math.Min(ea.Length, eb.Length);
+        for (int i = 0; i < n; i++)
+        {
+            int x = ea[i] is >= (byte)'A' and <= (byte)'Z' ? ea[i] + 32 : ea[i];
+            int y = eb[i] is >= (byte)'A' and <= (byte)'Z' ? eb[i] + 32 : eb[i];
+            if (x != y)
+                return x < y ? -1 : 1;
+        }
+        return ea.Length.CompareTo(eb.Length);
+    }
+
+    private static int CompareLowered(string a, string b)
+    {
+        int i = 0, j = 0;
+        while (i < a.Length && j < b.Length)
+        {
+            int x = Unicode.Lower(CodePointAt(a, ref i));
+            int y = Unicode.Lower(CodePointAt(b, ref j));
+            if (x != y)
+                return x < y ? -1 : 1;
+        }
+        return i < a.Length ? 1 : j < b.Length ? -1 : 0;
     }
 
     private readonly char[] Chars;
@@ -284,14 +318,25 @@ internal sealed class LocaleState
 
     private static string NormalizeEncodingName(string name)
     {
+        // These code pages have no "windows-N" alias in .NET, so they must be
+        // mapped before the generic CP branch.
+        switch (name.ToUpperInvariant())
+        {
+            case "CP932":
+            case "SJIS":
+                return "shift_jis";
+            case "CP936":
+                return "gb2312";
+            case "CP949":
+                return "ks_c_5601-1987";
+            case "CP950":
+                return "big5";
+        }
         if (name.StartsWith("CP", StringComparison.OrdinalIgnoreCase)
             && int.TryParse(name.AsSpan(2), out int cp))
             return "windows-" + cp;
         if (name.Equals("TIS-620", StringComparison.OrdinalIgnoreCase))
             return "windows-874";
-        if (name.Equals("SJIS", StringComparison.OrdinalIgnoreCase)
-            || name.Equals("CP932", StringComparison.OrdinalIgnoreCase))
-            return "shift_jis";
         return name;
     }
 
@@ -304,7 +349,10 @@ internal sealed class LocaleState
         || name.Equals("BIG5", StringComparison.OrdinalIgnoreCase)
         || name.Equals("SHIFT_JIS", StringComparison.OrdinalIgnoreCase)
         || name.Equals("SJIS", StringComparison.OrdinalIgnoreCase)
-        || name.Equals("CP932", StringComparison.OrdinalIgnoreCase);
+        || name.Equals("CP932", StringComparison.OrdinalIgnoreCase)
+        || name.Equals("CP936", StringComparison.OrdinalIgnoreCase)
+        || name.Equals("CP949", StringComparison.OrdinalIgnoreCase)
+        || name.Equals("CP950", StringComparison.OrdinalIgnoreCase);
 
     private static bool IsSingleByteEncoding(Encoding enc)
     {
@@ -568,7 +616,7 @@ internal sealed class LocaleState
         if (Utf8)
             return Unicode.Scan(data, pos);
         if (Multibyte == null || pos >= data.Length)
-            return new Mcel(data.Length == 0 ? '\n' : data[pos], 0, 1);
+            return new Mcel('\n', 0, pos < data.Length ? 1 : 0);
 
         // The shortest valid prefix is exactly one character: lead bytes of
         // these encodings are not valid on their own.

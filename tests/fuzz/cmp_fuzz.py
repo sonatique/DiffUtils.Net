@@ -60,3 +60,5 @@ check("badi2",["-i","1:x",a,b])
 check("conflict",["-s","-l",a,b])
 print("cases",cases,"failures",fails,flush=True)
 
+if fails:
+    sys.exit(1)

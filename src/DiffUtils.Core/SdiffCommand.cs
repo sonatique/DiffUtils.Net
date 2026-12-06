@@ -215,7 +215,7 @@ public static class SdiffCommand
 
             if (status >= 2)
             {
-                errw.Text($"subsidiary program {Quote.Locale(diffName)} failed " +
+                errw.Text($"{programName}: subsidiary program {Quote.Locale(diffName)} failed " +
                           $"(exit status {status})\n");
                 errw.Flush();
                 return 2;

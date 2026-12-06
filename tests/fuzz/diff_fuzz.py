@@ -100,3 +100,5 @@ for i in range(20):
 
 print('cases', cases, 'failures', fail, flush=True)
 
+if fail:
+    sys.exit(1)

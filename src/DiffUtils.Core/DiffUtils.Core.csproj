@@ -9,6 +9,7 @@
     <Description>A managed port of GNU diffutils 3.12: diff, cmp, diff3 and sdiff with the output, messages and exit codes of GNU. It reads files through a file system the caller provides.</Description>
     <Deterministic>true</Deterministic>
     <InvariantGlobalization>false</InvariantGlobalization>
+    <IsAotCompatible>true</IsAotCompatible>
     <WarningsAsErrors>$(WarningsAsErrors);RS0030;RS0016;RS0017</WarningsAsErrors>
     <!-- The DiffEngine overloads each take the output style and host settings as optional arguments. -->
     <NoWarn>$(NoWarn);RS0026</NoWarn>

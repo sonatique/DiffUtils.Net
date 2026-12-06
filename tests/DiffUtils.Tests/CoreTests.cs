@@ -214,6 +214,94 @@ public class CoreTests
     }
 
     [Fact]
+    public void PathCallsRejectNull()
+    {
+        Assert.Throws<ArgumentNullException>(() => DiffEngine.Diff2Files(null!, "/b"));
+        Assert.Throws<ArgumentNullException>(() => DiffEngine.Diff2Files("/a", null!));
+    }
+
+    [Theory]
+    [InlineData("ja_JP.CP932", 932)]
+    [InlineData("zh_CN.CP936", 936)]
+    [InlineData("ko_KR.CP949", 949)]
+    [InlineData("zh_TW.CP950", 950)]
+    public void CodePageLocalesResolveToTheirEncoding(string ctype, int codePage)
+    {
+        var state = new LocaleState(new HostSettings
+        {
+            Locale = new LocaleSettings { Ctype = ctype },
+        });
+
+        Assert.Equal(codePage, state.Multibyte?.CodePage);
+    }
+
+    [Fact]
+    public void IgnoreFileNameCaseFollowsTheLocale()
+    {
+        using (Host.Use(new HostSettings { Locale = new LocaleSettings { Ctype = "C" } }))
+        {
+            Assert.Equal(0, Locale.CompareCase("A", "a"));
+            Assert.NotEqual(0, Locale.CompareCase("Ä", "ä"));
+        }
+
+        using (Host.Use(new HostSettings { Locale = new LocaleSettings { Ctype = "C.UTF-8" } }))
+        {
+            Assert.Equal(0, Locale.CompareCase("Ä", "ä"));
+            Assert.Equal(0, Locale.CompareCase("ß", "ẞ"));
+        }
+    }
+
+    [Fact]
+    public void PosixlyCorrectStopsOptionPermutation()
+    {
+        using var scope = Host.Use(new HostSettings { PosixlyCorrect = true });
+
+        GetoptResult parsed = Getopt.Parse(
+            new[] { "a", "-u", "b" }, "u", Array.Empty<LongOption>());
+
+        Assert.Empty(parsed.Options);
+        Assert.Equal(new[] { "a", "-u", "b" }, parsed.Operands);
+    }
+
+    [Fact]
+    public void SingleByteLocalesTreatCarriageReturnAsSpace()
+    {
+        using var scope = Host.Use(new HostSettings
+        {
+            Locale = new LocaleSettings { Ctype = "en_US.ISO-8859-1" },
+        });
+
+        Assert.True(Locale.IsSpace((byte)'\r'));
+        Assert.False(Locale.IsPrint((byte)'\r'));
+        Assert.Contains("\\u000d", Locale.ClassContent("space"));
+        Assert.Contains("\\u000d", Locale.ClassContent("cntrl"));
+    }
+
+    [Fact]
+    public void HeaderTimesIgnoreTheHostCulture()
+    {
+        var previous = System.Globalization.CultureInfo.CurrentCulture;
+        try
+        {
+            System.Globalization.CultureInfo.CurrentCulture =
+                new System.Globalization.CultureInfo("fi-FI");
+            using var scope = Host.Use(new HostSettings
+            {
+                Clock = new FixedClock(Time),
+                UtcOffset = _ => TimeSpan.Zero,
+            });
+
+            Assert.Equal("2024-07-01 12:34:56.123000000 +0000",
+                         TimeFormat.Format(Time));
+            Assert.Equal("Mon Jul  1 12:34:56 2024", TimeFormat.FormatCTime(Time));
+        }
+        finally
+        {
+            System.Globalization.CultureInfo.CurrentCulture = previous;
+        }
+    }
+
+    [Fact]
     public void StreamsNeedNoFileSystem()
     {
         using var scope = Host.Use(new HostSettings { Clock = new FixedClock(Time) });

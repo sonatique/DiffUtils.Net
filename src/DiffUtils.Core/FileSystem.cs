@@ -93,7 +93,11 @@ public interface IFileSystem
     /// <summary>Opens PATH for reading. The stream reports read failures as <see cref="FileErrorException"/>.</summary>
     FileResult<Stream> OpenRead(string path);
 
-    /// <summary>Standard input, with the same failure reporting as <see cref="OpenRead"/>.</summary>
+    /// <summary>
+    /// Standard input, with the same failure reporting as <see cref="OpenRead"/>.
+    /// The caller may dispose the returned stream; disposal must not close the
+    /// process's standard input.
+    /// </summary>
     Stream OpenStandardInput();
 
     /// <summary>Creates or truncates PATH and opens it for writing.</summary>

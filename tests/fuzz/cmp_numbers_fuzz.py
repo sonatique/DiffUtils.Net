@@ -42,3 +42,5 @@ for v in vals:
     check(["-n", v, pa, pb])
     check([pa, pb, v])
 print("cases", cases, "fails", fails, flush=True)
+if fails:
+    sys.exit(1)

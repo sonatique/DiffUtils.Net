@@ -72,6 +72,27 @@ public class HostEnvironmentTests
         Assert.Equal(-1, stream.Value!.ReadByte());
     }
 
+    private sealed class FixedTime(DateTime utc) : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => new(utc);
+    }
+
+    [Fact]
+    public void DevNullTimeComesFromTheHostClock()
+    {
+        if (!OperatingSystem.IsWindows())
+            return;
+
+        var time = new DateTime(2024, 7, 1, 12, 34, 56, 789, DateTimeKind.Utc);
+        using var scope = Host.Use(new HostSettings { Clock = new FixedTime(time) });
+
+        FileResult<FileStatus> status = SystemFileSystem.Instance.Status("/dev/null", true);
+
+        // Cygwin reports whole seconds.
+        Assert.Equal(new DateTime(2024, 7, 1, 12, 34, 56, DateTimeKind.Utc),
+                     status.Value!.LastWriteUtc);
+    }
+
     [Fact]
     public void AFileNamedAsADirectoryIsNotADirectory()
     {

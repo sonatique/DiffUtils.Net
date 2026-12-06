@@ -62,3 +62,5 @@ for i in range(45):
                 print(" GERR",repr(norm(g.stderr)[:200]),flush=True); print(" OERR",repr(norm(r.stderr)[:200]),flush=True)
             if fails>=12: sys.exit(1)
 print("cases",cases,"fails",fails,flush=True)
+if fails:
+    sys.exit(1)

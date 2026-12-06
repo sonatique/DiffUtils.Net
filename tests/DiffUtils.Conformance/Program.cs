@@ -93,19 +93,26 @@ public static class Program
 
     private static string FindOurs()
     {
+        string config = new DirectoryInfo(AppContext.BaseDirectory).Parent?.Parent?.Name
+                        is { Length: > 0 } name ? name : "Release";
+
         string? dir = AppContext.BaseDirectory;
         for (int i = 0; i < 8 && dir != null; i++)
         {
-            string candidate = Path.Combine(
-                dir, "src", "DiffUtils.Cli", "bin", "Debug", "net9.0", Exe("diffutils"));
-            if (File.Exists(candidate))
-                return candidate;
+            foreach (string candidateConfig in new[] { config, "Release", "Debug" })
+            {
+                string candidate = Path.Combine(
+                    dir, "src", "DiffUtils.Cli", "bin", candidateConfig, "net9.0",
+                    Exe("diffutils"));
+                if (File.Exists(candidate))
+                    return candidate;
+            }
             dir = Path.GetDirectoryName(dir.TrimEnd(Path.DirectorySeparatorChar));
         }
 
         return Path.Combine(
             AppContext.BaseDirectory, "..", "..", "..", "..", "..",
-            "src", "DiffUtils.Cli", "bin", "Debug", "net9.0", Exe("diffutils"));
+            "src", "DiffUtils.Cli", "bin", config, "net9.0", Exe("diffutils"));
     }
 
     private static string Exe(string name)

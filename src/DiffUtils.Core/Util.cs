@@ -447,8 +447,12 @@ internal static class TimeFormat
         string frac = (fracTicks * 100).ToString("D9", CultureInfo.InvariantCulture);
         char sign = offset < TimeSpan.Zero ? '-' : '+';
         int totalMinutes = Math.Abs((int)offset.TotalMinutes);
-        string zone = $"{sign}{totalMinutes / 60:D2}{totalMinutes % 60:D2}";
-        return $"{local:yyyy-MM-dd HH:mm:ss}.{frac} {zone}";
+        string zone = sign
+            + (totalMinutes / 60).ToString("D2", CultureInfo.InvariantCulture)
+            + (totalMinutes % 60).ToString("D2", CultureInfo.InvariantCulture);
+        // The host culture must not change the separator or the calendar.
+        return local.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture) +
+               $".{frac} {zone}";
     }
 
     private static readonly string[] CTimeDays =
@@ -462,6 +466,8 @@ internal static class TimeFormat
     {
         var (local, _) = LocalTime(utc);
         return $"{CTimeDays[(int)local.DayOfWeek]} {CTimeMonths[local.Month - 1]} " +
-               $"{local.Day,2} {local:HH:mm:ss} {local.Year:D4}";
+               $"{local.Day.ToString(CultureInfo.InvariantCulture).PadLeft(2)} " +
+               $"{local.ToString("HH:mm:ss", CultureInfo.InvariantCulture)} " +
+               $"{local.Year.ToString("D4", CultureInfo.InvariantCulture)}";
     }
 }

@@ -18,7 +18,7 @@ internal static class FileIdentity
     {
         try
         {
-            return new FileInfo(path).LinkTarget != null;
+            return (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException
                                    or ArgumentException or NotSupportedException)

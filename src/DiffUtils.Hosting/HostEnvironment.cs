@@ -25,7 +25,7 @@ public static class HostEnvironment
         {
             Flavor = OperatingSystem.IsWindows() ? Flavor.Msys : Flavor.Glibc,
             Locale = locale,
-            UtcOffset = LazyUtcOffset(),
+            UtcOffset = LazyUtcOffset(Environment.GetEnvironmentVariable("TZ")),
             PosixlyCorrect = Environment.GetEnvironmentVariable("POSIXLY_CORRECT") != null,
             OutputIsTerminal = !Console.IsOutputRedirected,
             FileSystem = SystemFileSystem.Instance,
@@ -39,10 +39,10 @@ public static class HostEnvironment
     // found, 126 for one that cannot be run.
     private static int RunProgram(string program, string argument)
     {
-        var start = new ProcessStartInfo(program) { UseShellExecute = false };
-        start.ArgumentList.Add(argument);
         try
         {
+            var start = new ProcessStartInfo(program) { UseShellExecute = false };
+            start.ArgumentList.Add(argument);
             using Process? process = Process.Start(start);
             if (process == null)
                 return 126;
@@ -52,6 +52,11 @@ public static class HostEnvironment
         catch (Win32Exception ex)
         {
             return ex.NativeErrorCode == 2 ? 127 : 126;
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or ArgumentException)
+        {
+            // An empty or malformed EDITOR never reaches exec.
+            return 127;
         }
     }
 
@@ -105,27 +110,24 @@ public static class HostEnvironment
         return null;
     }
 
-    private static Func<DateTime, TimeSpan> LazyUtcOffset()
+    private static Func<DateTime, TimeSpan> LazyUtcOffset(string? tz)
     {
-        var offset = new Lazy<Func<DateTime, TimeSpan>>(UtcOffset);
+        var offset = new Lazy<Func<DateTime, TimeSpan>>(() => UtcOffset(tz));
         return utc => offset.Value(utc);
     }
 
     // .NET reads TZ only as a zone name, not as a POSIX string such as UTC+1.
-    private static Func<DateTime, TimeSpan> UtcOffset()
+    private static Func<DateTime, TimeSpan> UtcOffset(string? tz)
     {
-        string? tz = Environment.GetEnvironmentVariable("TZ");
         if (tz == null)
             return LocalOffset(TimeZoneInfo.Local);
 
-        // Like glibc: a zone file first, then a POSIX string; a missing file
-        // named with a leading colon is UTC.
-        bool fileOnly = tz.StartsWith(':');
-        if (Zone(fileOnly ? tz[1..] : tz) is { } zone)
+        // Like glibc: a zone file first, then a POSIX string. A leading colon
+        // only says to try the file first; the remainder is still parsed.
+        string name = tz.StartsWith(':') ? tz[1..] : tz;
+        if (Zone(name) is { } zone)
             return LocalOffset(zone);
-        if (fileOnly)
-            return _ => TimeSpan.Zero;
-        return PosixTimeZone.Parse(tz).Offset;
+        return PosixTimeZone.Parse(name).Offset;
     }
 
     private static Func<DateTime, TimeSpan> LocalOffset(TimeZoneInfo zone) => utc => zone.GetUtcOffset(utc);

@@ -102,7 +102,7 @@ internal sealed class DiffOptions
     public ColorsStyle Colors = ColorsStyle.Never;
     public string? ColorPalette;
 
-    public List<string> ExcludePatterns = new();
+    public List<(string Pattern, bool IgnoreCase)> ExcludePatterns = new();
 
     public bool RobustOutputStyle => Style != OutputStyle.Ed && Style != OutputStyle.ForwardEd;
 
