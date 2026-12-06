@@ -22,17 +22,48 @@ public static class ErrorText
                 return FileError.OutOfMemory;
             case FileTooLargeException:
                 return FileError.TooLarge;
+            case IOException io when OperatingSystem.IsWindows()
+                                     && (io.HResult & 0xFFFF0000) == 0x80070000
+                                     && Win32Error(io.HResult & 0xFFFF) is { } error:
+                return error;
             case IOException io when !OperatingSystem.IsWindows()
                                      && io.HResult > 0 && io.HResult < 4096
-                                     && Strerror(io.HResult) is { } text:
+                                     && (OperatingSystem.IsLinux() || (io.HResult <= 34 && io.HResult != 11))
+                                     && Errno(io.HResult) is { } error:
                 // On Unix the runtime stores the raw errno in HResult.
-                return new(Kind(io.HResult), text);
+                return error;
             default:
                 return new(FileErrorKind.Other, ex.Message);
         }
     }
 
-    // errno values shared by Linux and other Unix systems.
+    /// <summary>
+    /// The error MSYS reports for a Win32 error code: Cygwin's mapping to an
+    /// errno, whose text matches glibc's. Null for codes not mapped here.
+    /// </summary>
+    internal static FileError? Win32Error(int code) => Errno(code switch
+    {
+        2 or 3 or 53 or 67 or 123 => 2,
+        4 => 24,
+        5 => 13,
+        8 or 14 => 12,
+        19 => 30,
+        21 => 123,
+        23 or 1117 => 5,
+        32 or 33 => 16,
+        39 or 112 => 28,
+        80 or 183 => 17,
+        87 => 22,
+        109 or 232 => 32,
+        145 => 39,
+        206 => 36,
+        267 => 20,
+        _ => 0,
+    });
+
+    internal static FileError? Errno(int errno)
+        => errno == 0 ? null : new FileError(Kind(errno), Strerror(errno));
+
     private static FileErrorKind Kind(int errno) => errno switch
     {
         2 => FileErrorKind.NotFound,
@@ -42,18 +73,13 @@ public static class ErrorText
         20 => FileErrorKind.NotDirectory,
         21 => FileErrorKind.IsDirectory,
         27 => FileErrorKind.TooLarge,
-        _ when OperatingSystem.IsLinux() && errno == 36 => FileErrorKind.NameTooLong,
+        36 => FileErrorKind.NameTooLong,
         _ => FileErrorKind.Other,
     };
 
-    /// <summary>
-    /// glibc 2.39 strerror text for a Linux errno. Elsewhere only 1 to 34
-    /// but 11 are used, as Unix systems share those numbers.
-    /// </summary>
-    private static string? Strerror(int errno)
+    /// <summary>glibc 2.39 strerror text for a Linux errno.</summary>
+    private static string Strerror(int errno)
     {
-        if (!OperatingSystem.IsLinux() && (errno > 34 || errno == 11))
-            return null;
         return errno switch
         {
             1 => "Operation not permitted",

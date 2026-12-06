@@ -10,6 +10,7 @@
     <InvariantGlobalization>false</InvariantGlobalization>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="DiffUtils.Tests" />
     <ProjectReference Include="..\DiffUtils.Core\DiffUtils.Core.csproj" />
   </ItemGroup>
 </Project>
