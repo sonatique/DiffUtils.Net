@@ -3,4 +3,5 @@
   <Project Path="src/DiffUtils.Hosting/DiffUtils.Hosting.csproj" />
   <Project Path="src/DiffUtils.Cli/DiffUtils.Cli.csproj" />
   <Project Path="tests/DiffUtils.Conformance/DiffUtils.Conformance.csproj" />
+  <Project Path="tests/DiffUtils.Tests/DiffUtils.Tests.csproj" />
 </Solution>

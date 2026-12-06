@@ -21,6 +21,9 @@ jobs:
       - name: Build
         run: dotnet build DiffUtils.slnx -c Release
 
+      - name: Unit tests
+        run: dotnet test tests\DiffUtils.Tests -c Release --no-build
+
       - name: Oracle version
         shell: pwsh
         run: '& "$env:DIFFUTILS_ORACLE\diff.exe" --version | Select-Object -First 1'
@@ -45,6 +48,9 @@ jobs:
 
       - name: Build
         run: dotnet build DiffUtils.slnx -c Release
+
+      - name: Unit tests
+        run: dotnet test tests/DiffUtils.Tests -c Release --no-build
 
       - name: Build GNU diffutils 3.12 oracle
         run: |

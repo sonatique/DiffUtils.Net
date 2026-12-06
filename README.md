@@ -131,8 +131,12 @@ the `OutputRoutines` printers.
 ## Tests
 
 ```powershell
+dotnet test tests\DiffUtils.Tests
 dotnet run --project tests\DiffUtils.Conformance -c Debug
 ```
+
+`DiffUtils.Tests` runs Core against an in-memory file system and fixed clock,
+and checks the error texts of `DiffUtils.Hosting`; it needs no oracle.
 
 The harness runs 369 cases with per-case locales and normalizes the oracle's
 program names. The differential fuzzers, error-path matrices and performance
