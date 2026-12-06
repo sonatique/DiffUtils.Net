@@ -76,6 +76,9 @@ public static class Program
         }
         finally
         {
+            if (!OperatingSystem.IsWindows())
+                File.SetUnixFileMode(Path.Combine(root, "lockdir1", "locked"),
+                    UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
             try { Directory.Delete(root, recursive: true); } catch { /* ignore */ }
         }
 
@@ -126,7 +129,8 @@ public static class Program
 
     private static void StampInputs(string root)
     {
-        foreach (string path in Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories))
+        var options = new EnumerationOptions { RecurseSubdirectories = true };
+        foreach (string path in Directory.EnumerateFiles(root, "*", options))
         {
             try
             {
@@ -237,6 +241,15 @@ public static class Program
         Directory.CreateDirectory(Path.Combine(root, "dir1", "mixed"));
         File.WriteAllText(Path.Combine(root, "dir1", "mixed", "inside.txt"), "inside\n");
         File.WriteAllText(Path.Combine(root, "dir2", "mixed"), "a plain file\n");
+
+        foreach (string side in new[] { "lockdir1", "lockdir2" })
+        {
+            Directory.CreateDirectory(Path.Combine(root, side, "locked"));
+            File.WriteAllText(Path.Combine(root, side, "locked", "x.txt"), side + "\n");
+            File.WriteAllText(Path.Combine(root, side, "f.txt"), side + "\n");
+        }
+        if (!OperatingSystem.IsWindows())
+            File.SetUnixFileMode(Path.Combine(root, "lockdir1", "locked"), UnixFileMode.None);
     }
 
     private static void WriteBytes(string root, string name, string text)
@@ -570,6 +583,9 @@ public static class Program
             yield return new($"diff utf8 invalid regex {pattern}", "diff",
                 new[] { "-I", pattern, a, b }, SkipReason: glibcRegex, Locale: Utf8);
         }
+        yield return new("diff -r unreadable directory", "diff",
+            new[] { "-r", Path.Combine(root, "lockdir1"), Path.Combine(root, "lockdir2") },
+            SkipReason: OperatingSystem.IsWindows() ? "no Unix permissions" : null);
         yield return new("diff same path", "diff", new[] { a, a });
         yield return new("diff help", "diff", new[] { "--help" });
         yield return new("diff version", "diff", new[] { "--version" });

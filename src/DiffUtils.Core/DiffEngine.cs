@@ -1,4 +1,4 @@
-using System.Text;
+﻿using System.Text;
 
 namespace DiffUtils;
 
@@ -520,8 +520,10 @@ public static class DiffEngine
     {
         var opt = s.Opt;
         string? startFile = topLevel ? opt.StartingFile : null;
-        string[] names0 = ReadDirectory(s, d0, startFile);
-        string[] names1 = ReadDirectory(s, d1, startFile);
+        string[]? names0 = ReadDirectory(s, d0, startFile);
+        string[]? names1 = ReadDirectory(s, d1, startFile);
+        if (names0 == null || names1 == null)
+            return Trouble;
 
         // GNU sorts directory names with compare_names (strcoll, or
         // mbscasecmp with --ignore-file-name-case). Equal names keep the
@@ -565,7 +567,7 @@ public static class DiffEngine
             ? dir + name
             : dir + "/" + name;
 
-    private static string[] ReadDirectory(Session s, FileData dir, string? startFile)
+    private static string[]? ReadDirectory(Session s, FileData dir, string? startFile)
     {
         if (dir.NonexistentOriginal || !dir.Exists) return Array.Empty<string>();
 
@@ -573,7 +575,7 @@ public static class DiffEngine
         if (!entries.Ok)
         {
             s.Error($"{s.ProgramName}: {Quote.Shell(dir.Name)}: {entries.Error.Message}\n");
-            return Array.Empty<string>();
+            return null;
         }
 
         var result = new List<string>();
