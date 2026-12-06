@@ -110,6 +110,7 @@ public static class Quote
 
     private static bool ShellMustQuote(byte[] b)
     {
+        LocaleState loc = Host.LocaleState;
         if (b.Length == 0) return true;
         for (int i = 0; i < b.Length; i++)
         {
@@ -123,7 +124,7 @@ public static class Quote
             }
             if (c == 0 || c == (byte)'?' || c == (byte)'\\' || c == (byte)'\'')
                 return true;
-            if (!ByteUtil.IsPrint(c))
+            if (!loc.IsPrint(c))
                 return true; // named escapes and other controls
             if (c == (byte)' ')
                 return true;
@@ -143,6 +144,7 @@ public static class Quote
     /// <summary>gnulib shell_escape_quoting_style, used by squote in messages.</summary>
     public static string Shell(string s)
     {
+        LocaleState loc = Host.LocaleState;
         byte[] b = Bytes(s);
         if (!ShellMustQuote(b)) return s;
 
@@ -234,7 +236,7 @@ public static class Quote
                 escaping = true;
                 sb.Append(esc);
             }
-            else if (!ByteUtil.IsPrint(c))
+            else if (!loc.IsPrint(c))
             {
                 StartEsc();
                 escaping = true;
@@ -318,6 +320,7 @@ public static class Quote
 
     private static string RenderC(byte[] b)
     {
+        LocaleState loc = Host.LocaleState;
         var sb = new StringBuilder(b.Length + 2);
         sb.Append('"');
         for (int i = 0; i < b.Length; i++)
@@ -336,7 +339,7 @@ public static class Quote
             else if (c == (byte)'"') sb.Append("\\\"");
             else if (c == (byte)'\\') sb.Append("\\\\");
             else if (NamedEscape(c) is string esc) sb.Append('\\').Append(esc);
-            else if (!ByteUtil.IsPrint(c)) AppendOctal(sb, c);
+            else if (!loc.IsPrint(c)) AppendOctal(sb, c);
             else sb.Append((char)c);
         }
         sb.Append('"');
@@ -349,9 +352,10 @@ public static class Quote
     /// </summary>
     public static string Locale(string s)
     {
+        LocaleState loc = Host.LocaleState;
         byte[] b = Bytes(s);
         var sb = new StringBuilder(b.Length + 2);
-        bool utf8 = DiffUtils.Locale.Utf8;
+        bool utf8 = loc.Utf8;
         sb.Append(utf8 ? '\u2018' : '\'');
         for (int i = 0; i < b.Length; i++)
         {
@@ -375,7 +379,7 @@ public static class Quote
             else if (c == (byte)'\'' && !utf8) sb.Append("\\'");
             else if (c == (byte)'\\') sb.Append("\\\\");
             else if (NamedEscape(c) is string esc) sb.Append('\\').Append(esc);
-            else if (!ByteUtil.IsPrint(c)) AppendOctal(sb, c);
+            else if (!loc.IsPrint(c)) AppendOctal(sb, c);
             else sb.Append((char)c);
         }
         sb.Append(utf8 ? '\u2019' : '\'');
@@ -385,6 +389,7 @@ public static class Quote
     /// <summary>gnulib c_maybe_quoting_style, used for diff headers.</summary>
     public static string Header(string s)
     {
+        LocaleState loc = Host.LocaleState;
         byte[] b = Bytes(s);
         bool hasSpace = false;
         bool need = b.Length == 0;
@@ -402,7 +407,7 @@ public static class Quote
             if (c == (byte)' ') hasSpace = true;
             // c_maybe leaves a lone backslash unescaped, but anything
             // unprintable or a double quote needs the full C style.
-            if (c == (byte)'"' || (c != (byte)'\\' && !ByteUtil.IsPrint(c)))
+            if (c == (byte)'"' || (c != (byte)'\\' && !loc.IsPrint(c)))
                 need = true;
         }
 
@@ -415,52 +420,11 @@ public static class Quote
 
 public static class TimeFormat
 {
-    private static readonly string[] UtcNames = { "UTC", "GMT", "UCT", "Z" };
-
-    private static bool TryFixedOffset(out int minutes)
-    {
-        minutes = 0;
-        string? tz = Environment.GetEnvironmentVariable("TZ");
-        if (string.IsNullOrEmpty(tz)) return false;
-        tz = tz.Trim();
-        if (tz.Length >= 3 && tz[0] == ':') tz = tz[1..];
-
-        foreach (string u in UtcNames)
-            if (string.Equals(tz, u, StringComparison.OrdinalIgnoreCase)) return true;
-
-        // Common POSIX forms: UTC+1, GMT-5, +01:00, -0500.
-        string s = tz;
-        if (s.StartsWith("UTC", StringComparison.OrdinalIgnoreCase) ||
-            s.StartsWith("GMT", StringComparison.OrdinalIgnoreCase))
-            s = s[3..];
-        if (s.Length < 2) return false;
-        int sign;
-        if (s[0] == '+') sign = 1;
-        else if (s[0] == '-') sign = -1;
-        else return false;
-        s = s[1..];
-        string[] parts = s.Split(':');
-        if (!int.TryParse(parts[0], NumberStyles.None, CultureInfo.InvariantCulture, out int h))
-            return false;
-        int m = 0;
-        if (parts.Length > 1 &&
-            !int.TryParse(parts[1], NumberStyles.None, CultureInfo.InvariantCulture, out m))
-            return false;
-        // POSIX TZ offsets are west-positive, e.g. TZ=UTC+1 means UTC-1.
-        minutes = -sign * (h * 60 + m);
-        return true;
-    }
-
     public static (DateTime local, TimeSpan offset) LocalTime(DateTime utc)
     {
-        if (TryFixedOffset(out int fixedMinutes))
-        {
-            var off = TimeSpan.FromMinutes(fixedMinutes);
-            return (DateTime.SpecifyKind(utc + off, DateTimeKind.Unspecified), off);
-        }
-        DateTime local = DateTime.SpecifyKind(utc, DateTimeKind.Utc).ToLocalTime();
-        TimeSpan offset = TimeZoneInfo.Local.GetUtcOffset(DateTime.SpecifyKind(utc, DateTimeKind.Utc));
-        return (local, offset);
+        utc = DateTime.SpecifyKind(utc, DateTimeKind.Utc);
+        TimeSpan offset = Host.Settings.UtcOffset(utc);
+        return (DateTime.SpecifyKind(utc + offset, DateTimeKind.Unspecified), offset);
     }
 
     public static string Format(DateTime utc)

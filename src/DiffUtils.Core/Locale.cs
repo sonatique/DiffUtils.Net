@@ -11,39 +11,80 @@ namespace DiffUtils;
 /// </summary>
 public static class Locale
 {
-    static Locale()
+    private static LocaleState State => Host.LocaleState;
+
+    public static string Ctype => State.Ctype;
+    public static string Collate => State.Collate;
+    public static bool Utf8 => State.Utf8;
+    public static Encoding? Multibyte => State.Multibyte;
+    public static bool IsUnicodeText => State.IsUnicodeText;
+    public static string? SbcsName => State.SbcsName;
+    public static Encoding? SbcsEncoding => State.SbcsEncoding;
+    public static bool HasSbcs => State.HasSbcs;
+    public static bool CollationIsByteOrder => State.CollationIsByteOrder;
+    public static int CompareNames(string a, string b) => State.CompareNames(a, b);
+    public static int CompareCase(string a, string b) => State.CompareCase(a, b);
+    public static int Char(byte b) => State.Char(b);
+    public static bool IsSpace(byte b) => State.IsSpace(b);
+    public static bool IsPrint(byte b) => State.IsPrint(b);
+    public static int DisplayWidth(byte b) => State.DisplayWidth(b);
+    public static byte ToLower(byte b) => State.ToLower(b);
+    public static byte[] Encode(string s) => State.Encode(s);
+    public static string PatternText(string s) => State.PatternText(s);
+    public static string DecodeLine(ReadOnlySpan<byte> line) => State.DecodeLine(line);
+    public static Mcel ScanEncoded(ReadOnlySpan<byte> data, int pos) => State.ScanEncoded(data, pos);
+    public static Mcel ScanEncoded(byte[] data, int pos, int limit) => State.ScanEncoded(data, pos, limit);
+    public static Encoding TextEncoding => State.TextEncoding;
+    public static ushort ClassBit(string name) => LocaleState.ClassBit(name);
+    public static string? ClassContent(string name) => State.ClassContent(name);
+}
+
+internal sealed class LocaleState
+{
+    static LocaleState()
     {
         Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+    }
+
+    private readonly HostSettings _settings;
+
+    public LocaleState(HostSettings settings)
+    {
+        _settings = settings;
+        Ctype = settings.Locale.Ctype;
+        Collate = settings.Locale.Collate;
+        Utf8 = IsUtf8Name(Ctype);
+        Multibyte = DetectMultibyte(Ctype);
+        MultibyteStrict = CreateStrict(Multibyte);
+        SbcsName = DetectSbcsName(Ctype);
+        SbcsData = SbcsName == null ? null : LocaleSbcs.Get(SbcsName);
+        SbcsEncoding = DetectSbcsEncoding(SbcsName);
+        Reverse = BuildReverse();
         Chars = BuildChars();
         Space = BuildTable(LocaleSbcs.Space, IsAsciiSpace);
         Print = BuildTable(LocaleSbcs.Print, IsPrintCore);
         Width = BuildWidth();
         Lower = BuildLower();
+        UnicodeUtf8 = Unicode.IsUtf8Locale(Ctype);
+        HardTimeLocale = Unicode.IsHardLocale(settings.Locale.Time);
+        HardMessagesLocale = Unicode.IsHardLocale(settings.Locale.Messages);
     }
 
-    // Register the code-page provider before any field probes an encoding.
-    // Static field initializers run before the static constructor body.
-    private static readonly bool CodePagesRegistered = RegisterCodePages();
+    public readonly bool UnicodeUtf8;
+    public readonly bool HardTimeLocale;
+    public readonly bool HardMessagesLocale;
 
-    private static bool RegisterCodePages()
-    {
-        Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
-        return true;
-    }
+    public readonly string Ctype;
 
-    /// <summary>Effective LC_CTYPE value (LC_ALL, LC_CTYPE, LANG, then C).</summary>
-    public static readonly string Ctype = Resolve("LC_CTYPE");
-
-    /// <summary>Effective LC_COLLATE value (LC_ALL, LC_COLLATE, LANG, then C).</summary>
-    public static readonly string Collate = Resolve("LC_COLLATE");
+    public readonly string Collate;
 
     /// <summary>True when LC_CTYPE selects UTF-8.</summary>
-    public static readonly bool Utf8 = IsUtf8Name(Ctype);
+    public readonly bool Utf8;
 
-    public static readonly Encoding? Multibyte = DetectMultibyte(Ctype);
+    public readonly Encoding? Multibyte;
 
     /// <summary>Strict variant used to detect invalid input sequences.</summary>
-    private static readonly Encoding? MultibyteStrict = CreateStrict(Multibyte);
+    private readonly Encoding? MultibyteStrict;
 
     private static Encoding? CreateStrict(Encoding? encoding)
     {
@@ -61,86 +102,33 @@ public static class Locale
         }
     }
 
-    public static bool IsUnicodeText => Utf8 || Multibyte != null;
+    public bool IsUnicodeText => Utf8 || Multibyte != null;
 
     /// <summary>Canonical single-byte charmap name, or null for C/UTF-8.</summary>
-    public static readonly string? SbcsName = DetectSbcsName(Ctype);
+    public readonly string? SbcsName;
 
     /// <summary>Probed single-byte table, when this charmap has one.</summary>
-    internal static readonly LocaleSbcs.Data? SbcsData =
-        SbcsName == null ? null : LocaleSbcs.Get(SbcsName);
+    internal readonly LocaleSbcs.Data? SbcsData;
 
     /// <summary>A .NET encoding for single-byte charmaps without probed data.</summary>
-    public static readonly Encoding? SbcsEncoding = DetectSbcsEncoding(SbcsName);
+    public readonly Encoding? SbcsEncoding;
 
     /// <summary>True when bytes are characters in a single-byte charmap.</summary>
-    public static bool HasSbcs => SbcsName != null;
+    public bool HasSbcs => SbcsName != null;
 
     /// <summary>True when the LC_COLLATE locale uses plain byte ordering.</summary>
-    public static bool CollationIsByteOrder => Collation == null;
-
-    private static readonly CompareInfo? Collation = BuildCollation();
-
-    private static CompareInfo? BuildCollation()
-    {
-        if (IsCName(Collate))
-            return null;
-
-        string name = Collate;
-        int at = name.IndexOf('@');
-        string? modifier = null;
-        if (at >= 0)
-        {
-            modifier = name[(at + 1)..];
-            name = name[..at];
-        }
-        int dot = name.IndexOf('.');
-        if (dot >= 0)
-            name = name[..dot];
-        if (name.Length == 0 || name is "C" or "POSIX")
-            return null;
-
-        string[] parts = name.Split('_');
-        string lang = parts[0];
-        string region = parts.Length > 1 ? parts[1] : "";
-        string? script = modifier?.ToLowerInvariant() switch
-        {
-            "latin" => "Latn",
-            "cyrillic" => "Cyrl",
-            "devanagari" => "Deva",
-            "adlam" => "Adlm",
-            _ => null,
-        };
-
-        string languageTag = lang
-            + (region.Length != 0 ? "-" + region : "");
-        string scriptedTag = lang
-            + (script != null ? "-" + script : "")
-            + (region.Length != 0 ? "-" + region : "");
-
-        foreach (string candidate in new[] { scriptedTag, languageTag, lang })
-        {
-            try
-            {
-                return CultureInfo.GetCultureInfo(candidate).CompareInfo;
-            }
-            catch (CultureNotFoundException)
-            {
-            }
-        }
-        return null;
-    }
+    public bool CollationIsByteOrder => _settings.Collation == null;
 
     /// <summary>
     /// Compare directory names with LC_COLLATE: strcoll for hard locales,
     /// plain UTF-8 byte order for C/POSIX/C.UTF-8.
     /// </summary>
-    public static int CompareNames(string a, string b)
+    public int CompareNames(string a, string b)
     {
-        CompareInfo? ci = Collation;
-        if (ci == null)
+        IComparer<string>? collation = _settings.Collation;
+        if (collation == null)
             return CompareCodePoints(a, b);
-        return ci.Compare(a, b, CompareOptions.None);
+        return collation.Compare(a, b);
     }
 
     /// <summary>
@@ -172,7 +160,7 @@ public static class Locale
     /// locales this is the byte-wise locale mapping; otherwise Unicode
     /// simple case folding.
     /// </summary>
-    public static int CompareCase(string a, string b)
+    public int CompareCase(string a, string b)
     {
         if (!HasSbcs)
             return string.Compare(a, b, StringComparison.OrdinalIgnoreCase);
@@ -190,22 +178,12 @@ public static class Locale
         return ea.Length.CompareTo(eb.Length);
     }
 
-    private static readonly char[] Chars;
-    private static readonly bool[] Space;
-    private static readonly bool[] Print;
-    private static readonly int[] Width;
-    private static readonly byte[] Lower;
-    private static readonly Dictionary<int, byte>? Reverse = BuildReverse();
-
-    private static string Resolve(string category)
-    {
-        string? v = Environment.GetEnvironmentVariable("LC_ALL");
-        if (string.IsNullOrEmpty(v))
-            v = Environment.GetEnvironmentVariable(category);
-        if (string.IsNullOrEmpty(v))
-            v = Environment.GetEnvironmentVariable("LANG");
-        return string.IsNullOrEmpty(v) ? "C" : v;
-    }
+    private readonly char[] Chars;
+    private readonly bool[] Space;
+    private readonly bool[] Print;
+    private readonly int[] Width;
+    private readonly byte[] Lower;
+    private readonly Dictionary<int, byte>? Reverse;
 
     private static string CodesetName(string locale)
     {
@@ -340,11 +318,7 @@ public static class Locale
         return true;
     }
 
-    private static bool IsCName(string locale) =>
-        locale is "C" or "POSIX"
-        || locale.StartsWith("C.", StringComparison.Ordinal);
-
-    private static char[] BuildChars()
+    private char[] BuildChars()
     {
         var chars = new char[256];
         for (int b = 0; b < 256; b++)
@@ -366,7 +340,7 @@ public static class Locale
         return chars;
     }
 
-    private static bool[] BuildTable(ushort bit, Func<byte, bool> fallback)
+    private bool[] BuildTable(ushort bit, Func<byte, bool> fallback)
     {
         var table = new bool[256];
         for (int b = 0; b < 256; b++)
@@ -385,7 +359,7 @@ public static class Locale
         b is (byte)' ' or (byte)'\t' or (byte)'\n'
           or (byte)'\v' or (byte)'\f' or (byte)'\r';
 
-    private static bool IsPrintCore(byte b)
+    private bool IsPrintCore(byte b)
     {
         if (SbcsData == null && SbcsEncoding == null)
             return b >= 0x20 && b < 0x7f;
@@ -399,7 +373,7 @@ public static class Locale
             && cat != UnicodeCategory.Surrogate;
     }
 
-    private static int[] BuildWidth()
+    private int[] BuildWidth()
     {
         var width = new int[256];
         for (int b = 0; b < 256; b++)
@@ -426,12 +400,12 @@ public static class Locale
             // glibc counts every byte from 0x80 up as one column.
             width[b] = b < 0x80
                 ? (b >= 0x20 && b < 0x7f ? 1 : 0)
-                : (OperatingSystem.IsWindows() && (b < 0xa0 || b == 0xad) ? 0 : 1);
+                : (_settings.Flavor == Flavor.Msys && (b < 0xa0 || b == 0xad) ? 0 : 1);
         }
         return width;
     }
 
-    private static byte[] BuildLower()
+    private byte[] BuildLower()
     {
         var lower = new byte[256];
         for (int b = 0; b < 256; b++)
@@ -454,7 +428,7 @@ public static class Locale
         return lower;
     }
 
-    private static Dictionary<int, byte>? BuildReverse()
+    private Dictionary<int, byte>? BuildReverse()
     {
         if (SbcsData == null)
             return null;
@@ -468,7 +442,7 @@ public static class Locale
         return map;
     }
 
-    private static bool TryEncodeChar(char c, out byte value)
+    private bool TryEncodeChar(char c, out byte value)
     {
         if (Reverse != null)
             return Reverse.TryGetValue(c, out value);
@@ -486,18 +460,18 @@ public static class Locale
     }
 
     /// <summary>Decode one byte as a character in the LC_CTYPE codeset.</summary>
-    public static int Char(byte b) => HasSbcs ? Chars[b] : b;
+    public int Char(byte b) => HasSbcs ? Chars[b] : b;
 
-    public static bool IsSpace(byte b) => Space[b];
+    public bool IsSpace(byte b) => Space[b];
 
-    public static bool IsPrint(byte b) => Print[b];
+    public bool IsPrint(byte b) => Print[b];
 
-    public static int DisplayWidth(byte b) => Width[b];
+    public int DisplayWidth(byte b) => Width[b];
 
-    public static byte ToLower(byte b) => Lower[b];
+    public byte ToLower(byte b) => Lower[b];
 
     /// <summary>Encode text in the LC_CTYPE codeset (UTF-8 for C).</summary>
-    public static byte[] Encode(string s)
+    public byte[] Encode(string s)
     {
         if (Multibyte != null)
             return Multibyte.GetBytes(s);
@@ -522,7 +496,7 @@ public static class Locale
     /// the input line. Multibyte and UTF-8 patterns stay as Unicode text and
     /// the input line is decoded the same way.
     /// </summary>
-    public static string PatternText(string s)
+    public string PatternText(string s)
     {
         if (Utf8 || Multibyte != null)
             return s;
@@ -531,7 +505,7 @@ public static class Locale
     }
 
     /// <summary>Decode a line for regex matching.</summary>
-    public static string DecodeLine(ReadOnlySpan<byte> line)
+    public string DecodeLine(ReadOnlySpan<byte> line)
     {
         if (Multibyte != null)
             return Multibyte.GetString(line);
@@ -540,7 +514,7 @@ public static class Locale
         return Encoding.Latin1.GetString(line);
     }
 
-    public static Mcel ScanEncoded(ReadOnlySpan<byte> data, int pos)
+    public Mcel ScanEncoded(ReadOnlySpan<byte> data, int pos)
     {
         if (Utf8)
             return Unicode.Scan(data, pos);
@@ -568,11 +542,11 @@ public static class Locale
         return new Mcel(0, data[pos], 1);
     }
 
-    public static Mcel ScanEncoded(byte[] data, int pos, int limit)
+    public Mcel ScanEncoded(byte[] data, int pos, int limit)
         => ScanEncoded(data.AsSpan(0, limit), pos);
 
     /// <summary>Encoding used for console text output.</summary>
-    public static Encoding TextEncoding
+    public Encoding TextEncoding
     {
         get
         {
@@ -619,7 +593,7 @@ public static class Locale
     /// inside a bracket expression), or null when the locale has no probed
     /// single-byte table.
     /// </summary>
-    public static string? ClassContent(string name)
+    public string? ClassContent(string name)
     {
         if (SbcsData == null)
             return null;

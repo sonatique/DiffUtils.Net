@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Text;
+using DiffUtils.Hosting;
 
 namespace DiffUtils.Cli;
 

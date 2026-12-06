@@ -37,7 +37,7 @@ public static class OutputRoutines
         s.PaginateHeader = name;
         if (opt.Paginate && !s.PaginateStampSet)
         {
-            s.PaginateTime = DateTime.Now;
+            s.PaginateTime = TimeFormat.LocalTime(Host.Settings.Clock.GetUtcNow().UtcDateTime).local;
             s.PaginateStampSet = true;
         }
 
@@ -79,7 +79,7 @@ public static class OutputRoutines
         {
             s.Out.Text(name);
             s.Out.Byte((byte)'\t');
-            DateTime time = inf.IsStdin ? DateTime.UtcNow : inf.LastWriteUtc;
+            DateTime time = inf.IsStdin ? Host.Settings.Clock.GetUtcNow().UtcDateTime : inf.LastWriteUtc;
             s.Out.Ascii(unidiff || Unicode.HardTimeLocale
                 ? TimeFormat.Format(time)
                 : TimeFormat.FormatCTime(time));
@@ -169,6 +169,7 @@ public static class OutputRoutines
     public static void Output1Line(Session s, byte[] buffer, int start, int limit,
                                    string flagFormat, string? lineFlag)
     {
+        LocaleState loc = Host.LocaleState;
         if (!s.Opt.ExpandTabs)
         {
             s.Out.Bytes(new ReadOnlySpan<byte>(buffer, start, limit - start));
@@ -217,9 +218,9 @@ public static class OutputRoutines
                     break;
 
                 default:
-                    if (Locale.IsUnicodeText && c >= 0x80)
+                    if (loc.IsUnicodeText && c >= 0x80)
                     {
-                        Mcel g = Locale.ScanEncoded(buffer, t, limit);
+                        Mcel g = loc.ScanEncoded(buffer, t, limit);
                         column += g.Err != 0 ? 1 : Unicode.OutputWidth(g.Ch);
                         tab += column / tabSize;
                         column %= tabSize;
@@ -228,7 +229,7 @@ public static class OutputRoutines
                     }
                     else
                     {
-                        column += ByteUtil.DisplayWidth(c);
+                        column += loc.DisplayWidth(c);
                         tab += column / tabSize;
                         column %= tabSize;
                         s.Out.Byte(c);
@@ -291,6 +292,7 @@ public static class OutputRoutines
     private static bool LineIsTrivial(Session s, FileData file, long i, int trivialLength,
                                       bool skipWhiteSpace, bool skipLeadingWhiteSpace)
     {
+        LocaleState loc = Host.LocaleState;
         int start = file.LineStart(i);
         int limit = file.LineLimit(i);
         int lastByte = limit - 1;
@@ -302,7 +304,7 @@ public static class OutputRoutines
         {
             while (file.Buffer[p] != (byte)'\n')
             {
-                if (!ByteUtil.IsSpace(file.Buffer[p]))
+                if (!loc.IsSpace(file.Buffer[p]))
                 {
                     if (!skipLeadingWhiteSpace)
                         p = start;
@@ -534,14 +536,15 @@ public static class OutputRoutines
 
     private static void PrintContextFunction(Session s, byte[] functionStart, int length)
     {
+        LocaleState loc = Host.LocaleState;
         s.Out.Byte((byte)' ');
         int i = 0;
-        while (i < length && ByteUtil.IsSpace(functionStart[i]) && functionStart[i] != (byte)'\n')
+        while (i < length && loc.IsSpace(functionStart[i]) && functionStart[i] != (byte)'\n')
             i++;
         int j = i;
         while (j < i + 40 && j < length && functionStart[j] != (byte)'\n')
             j++;
-        while (i < j && ByteUtil.IsSpace(functionStart[j - 1]))
+        while (i < j && loc.IsSpace(functionStart[j - 1]))
             j--;
         s.Out.Bytes(new ReadOnlySpan<byte>(functionStart, i, j - i));
     }

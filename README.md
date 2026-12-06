@@ -75,10 +75,32 @@ what it needs.
 
 ## Using DiffUtils.Core
 
-Reference `DiffUtils.Core.dll` (or the project) and use the convenience API:
+Reference `DiffUtils.Core.dll` and, to work on real files,
+`DiffUtils.Hosting.dll` (or the projects), then use the convenience API.
+
+The library does not look at the machine it runs on. A program passes in
+what it needs as `HostSettings`: the GNU flavor to follow (`Glibc` or
+`Msys`), the locale, the clock and time zone, the file name collation and an
+`IFileSystem` for any path-based call. `DiffUtils.Hosting` builds these from
+the real machine, as the command-line tools do. Without a configured file
+system, path-based calls throw `InvalidOperationException`; stream and buffer
+calls need none.
+
+`Host.Configure` sets the settings for the whole process, once, before the
+library is used. `Host.Use` overrides them for the calling code until the
+returned scope is disposed, so one process can compare under different
+locales or file systems.
 
 ```csharp
 using DiffUtils;
+using DiffUtils.Hosting;
+
+Host.Configure(HostEnvironment.Settings());
+
+using (Host.Use(HostEnvironment.Settings() with { Locale = new() { Ctype = "C.UTF-8" } }))
+{
+    // Compared as UTF-8 text here.
+}
 
 // Diff two paths and get the text.
 string patch = DiffEngine.Diff2Files(@"C:\a.txt", @"C:\b.txt");

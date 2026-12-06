@@ -1,0 +1,163 @@
+namespace DiffUtils.Hosting;
+
+/// <summary>The file system of the machine, through System.IO.</summary>
+public sealed class SystemFileSystem : IFileSystem
+{
+    public static SystemFileSystem Instance { get; } = new();
+
+    public FileResult<FileStatus> Status(string path, bool followLinks)
+    {
+        try
+        {
+            if (!followLinks && IsReparsePoint(path))
+            {
+                var linkInfo = new FileInfo(path);
+                return new FileStatus(FileKind.Symlink,
+                    linkInfo.Exists ? linkInfo.Length : 0,
+                    linkInfo.LastWriteTimeUtc, ReadLinkTarget(path));
+            }
+
+            try
+            {
+                var info = new FileInfo(path);
+                if (info.Exists)
+                    return new FileStatus(FileKind.Regular, info.Length, info.LastWriteTimeUtc);
+            }
+            catch (ArgumentException)
+            {
+                // Fall through to the nonexistent path diagnostics.
+            }
+
+            if (Directory.Exists(path))
+                return new FileStatus(FileKind.Directory, -1,
+                    new DirectoryInfo(path).LastWriteTimeUtc);
+
+            // A broken symbolic link still exists as a link.
+            if (!followLinks && ReadLinkTarget(path) is { } target)
+                return new FileStatus(FileKind.Symlink, 0, DateTime.UnixEpoch, target);
+
+            // A path that ends in a separator but names a regular file is
+            // ENOTDIR, e.g. "diff file/ other".
+            if (Path.EndsInDirectorySeparator(path))
+            {
+                string trimmed = path.TrimEnd(Path.DirectorySeparatorChar,
+                                              Path.AltDirectorySeparatorChar);
+                if (trimmed.Length != 0 && File.Exists(trimmed))
+                    return new FileError(FileErrorKind.NotDirectory, "Not a directory");
+            }
+            return FileError.NotFound;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return ErrorText.Error(ex);
+        }
+    }
+
+    private static bool IsReparsePoint(string path)
+    {
+        try
+        {
+            return (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private static string? ReadLinkTarget(string path)
+    {
+        try
+        {
+            return File.ResolveLinkTarget(path, returnFinalTarget: false)?.FullName;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    public FileResult<Stream> OpenRead(string path)
+    {
+        try
+        {
+            return new ErrorStream(new FileStream(path, FileMode.Open, FileAccess.Read,
+                                                  FileShare.Read, 1,
+                                                  FileOptions.SequentialScan));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return ErrorText.Error(ex);
+        }
+    }
+
+    public Stream OpenStandardInput() => new ErrorStream(Console.OpenStandardInput());
+
+    public FileResult<string[]> ListDirectory(string path)
+    {
+        try
+        {
+            var names = new List<string>();
+            foreach (string entry in Directory.EnumerateFileSystemEntries(path))
+            {
+                string name = Path.GetFileName(entry);
+                if (name is not ("." or ".."))
+                    names.Add(name);
+            }
+            return names.ToArray();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return ErrorText.Error(ex);
+        }
+    }
+
+    public string? RealPath(string path, bool followFinal = true)
+        => FileIdentity.RealPath(path, followFinal);
+
+    public bool IsLink(string path) => FileIdentity.IsLink(path);
+
+    public bool SamePath(string? a, string? b) => FileIdentity.SamePath(a, b);
+
+    public string FileName(string path) => Path.GetFileName(path);
+
+    public string Join(string directory, string name) => Path.Join(directory, name);
+
+    private sealed class ErrorStream(Stream inner) : Stream
+    {
+        public override bool CanRead => inner.CanRead;
+        public override bool CanSeek => inner.CanSeek;
+        public override bool CanWrite => false;
+        public override long Length => inner.Length;
+
+        public override long Position
+        {
+            get => inner.Position;
+            set => inner.Position = value;
+        }
+
+        public override int Read(byte[] buffer, int offset, int count)
+        {
+            try
+            {
+                return inner.Read(buffer, offset, count);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                throw new FileErrorException(ErrorText.Error(ex));
+            }
+        }
+
+        public override long Seek(long offset, SeekOrigin origin) => inner.Seek(offset, origin);
+        public override void Flush() { }
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+                inner.Dispose();
+            base.Dispose(disposing);
+        }
+    }
+}

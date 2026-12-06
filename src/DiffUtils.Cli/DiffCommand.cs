@@ -540,7 +540,7 @@ public static class DiffCommand
     }
 
     // GNU lists --binary only where text and binary I/O differ.
-    private static readonly string BinaryHelp = OperatingSystem.IsWindows()
+    private static string BinaryHelp => Host.Settings.Flavor == Flavor.Msys
         ? "      --binary                    read and write data in binary mode\n"
         : "";
 

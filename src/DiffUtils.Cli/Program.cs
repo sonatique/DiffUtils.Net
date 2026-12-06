@@ -1,14 +1,12 @@
+using DiffUtils.Hosting;
+
 namespace DiffUtils.Cli;
 
 public static class Program
 {
     public static int Main(string[] args)
     {
-        // Use the platform's native collation: NLS on Windows, ICU elsewhere.
-        // LC_COLLATE ordering must follow each platform's libc, so this is
-        // deliberately not forced to one algorithm.
-        if (OperatingSystem.IsWindows())
-            AppContext.SetSwitch("System.Globalization.UseNls", true);
+        Host.Configure(HostEnvironment.Settings());
 
         // GNU writes raw bytes in the locale encoding. Console.Out/Error
         // would otherwise use the OEM code page and mangle non-ASCII text.

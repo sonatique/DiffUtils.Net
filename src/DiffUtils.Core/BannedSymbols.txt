@@ -1,0 +1,25 @@
+T:System.Console; Core does not touch the host: pass it in through HostSettings
+T:System.Environment; Core does not touch the host: pass it in through HostSettings
+T:System.OperatingSystem; Core does not touch the host: pass it in through HostSettings
+T:System.IO.File; use Host.Settings.FileSystem
+T:System.IO.Directory; use Host.Settings.FileSystem
+T:System.IO.FileInfo; use Host.Settings.FileSystem
+T:System.IO.DirectoryInfo; use Host.Settings.FileSystem
+T:System.IO.FileSystemInfo; use Host.Settings.FileSystem
+T:System.IO.FileStream; use Host.Settings.FileSystem
+T:System.IO.Path; use Host.Settings.FileSystem
+P:System.DateTime.Now; use Host.Settings.Clock
+P:System.DateTime.UtcNow; use Host.Settings.Clock
+P:System.DateTime.Today; use Host.Settings.Clock
+P:System.DateTimeOffset.Now; use Host.Settings.Clock
+P:System.DateTimeOffset.UtcNow; use Host.Settings.Clock
+M:System.DateTime.ToLocalTime; use Host.Settings.UtcOffset
+P:System.TimeZoneInfo.Local; use Host.Settings.UtcOffset
+P:System.TimeProvider.System; use Host.Settings.Clock
+M:System.Globalization.CultureInfo.GetCultureInfo(System.String); use Host.Settings.Collation
+P:System.Globalization.CultureInfo.CurrentCulture; use CultureInfo.InvariantCulture
+P:System.Globalization.CultureInfo.CurrentUICulture; use CultureInfo.InvariantCulture
+T:System.Runtime.InteropServices.Marshal; Core is managed code only
+T:System.Runtime.InteropServices.DllImportAttribute; Core is managed code only
+T:System.Runtime.InteropServices.LibraryImportAttribute; Core is managed code only
+T:System.Runtime.InteropServices.NativeLibrary; Core is managed code only

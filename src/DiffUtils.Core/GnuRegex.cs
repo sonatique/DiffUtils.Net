@@ -737,7 +737,7 @@ public sealed class GnuRegex
 
     private static string Unit(int lo, int hi) => lo == hi ? $"\\u{lo:x4}" : $"\\u{lo:x4}-\\u{hi:x4}";
 
-    private static bool Glibc => !OperatingSystem.IsWindows();
+    private static bool Glibc => Host.Settings.Flavor == Flavor.Glibc;
 
     // glibc classifies supplementary characters, which .NET classes never
     // match as they are surrogate pairs. MSYS has a 16-bit wchar_t and

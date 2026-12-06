@@ -12,50 +12,20 @@ namespace DiffUtils;
 public static class Unicode
 {
     /// <summary>True when the effective locale uses UTF-8, like MB_CUR_MAX &gt; 1.</summary>
-    public static readonly bool Utf8 = DetectUtf8();
+    public static bool Utf8 => Host.LocaleState.UnicodeUtf8;
 
     /// <summary>True when LC_TIME is a "hard" locale (not C/POSIX).</summary>
-    public static readonly bool HardTimeLocale = DetectHardTimeLocale();
-
-    private static bool DetectHardTimeLocale()
-    {
-        string? locale = Environment.GetEnvironmentVariable("LC_ALL");
-        if (string.IsNullOrEmpty(locale))
-            locale = Environment.GetEnvironmentVariable("LC_TIME");
-        if (string.IsNullOrEmpty(locale))
-            locale = Environment.GetEnvironmentVariable("LANG");
-        if (string.IsNullOrEmpty(locale))
-            return false;
-        return !(locale.Equals("C", StringComparison.Ordinal)
-                 || locale.Equals("POSIX", StringComparison.Ordinal));
-    }
+    public static bool HardTimeLocale => Host.LocaleState.HardTimeLocale;
 
     /// <summary>True when LC_MESSAGES is a "hard" locale (not C/POSIX).</summary>
-    public static readonly bool HardMessagesLocale = DetectHardMessagesLocale();
+    public static bool HardMessagesLocale => Host.LocaleState.HardMessagesLocale;
 
-    private static bool DetectHardMessagesLocale()
+    internal static bool IsHardLocale(string locale)
+        => !(locale.Equals("C", StringComparison.Ordinal)
+             || locale.Equals("POSIX", StringComparison.Ordinal));
+
+    internal static bool IsUtf8Locale(string locale)
     {
-        string? locale = Environment.GetEnvironmentVariable("LC_ALL");
-        if (string.IsNullOrEmpty(locale))
-            locale = Environment.GetEnvironmentVariable("LC_MESSAGES");
-        if (string.IsNullOrEmpty(locale))
-            locale = Environment.GetEnvironmentVariable("LANG");
-        if (string.IsNullOrEmpty(locale))
-            return false;
-        return !(locale.Equals("C", StringComparison.Ordinal)
-                 || locale.Equals("POSIX", StringComparison.Ordinal));
-    }
-
-    private static bool DetectUtf8()
-    {
-        string? locale = Environment.GetEnvironmentVariable("LC_ALL");
-        if (string.IsNullOrEmpty(locale))
-            locale = Environment.GetEnvironmentVariable("LC_CTYPE");
-        if (string.IsNullOrEmpty(locale))
-            locale = Environment.GetEnvironmentVariable("LANG");
-        if (string.IsNullOrEmpty(locale))
-            return false;
-
         int at = locale.IndexOf('@');
         if (at >= 0)
             locale = locale[..at];

@@ -129,7 +129,7 @@ public sealed class Session
 
         bool tty = Opt.PresumeOutputTty
                    || (!OutputIsPipe && !Opt.Paginate
-                       && !Console.IsOutputRedirected);
+                       && Host.Settings.OutputIsTerminal);
         ColorsEnabled = Opt.Colors == ColorsStyle.Always
                         || (Opt.Colors == ColorsStyle.Auto && tty);
 

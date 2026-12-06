@@ -88,8 +88,7 @@ public static class Paginator
 
         private static string FormatDate(DateTime time)
         {
-            if (Environment.GetEnvironmentVariable("POSIXLY_CORRECT") != null
-                && !Unicode.HardTimeLocale)
+            if (Host.Settings.PosixlyCorrect && !Unicode.HardTimeLocale)
             {
                 // pr's fallback format when LC_TIME is not a "hard" locale:
                 // "%b %e %H:%M %Y", with %e space padded.

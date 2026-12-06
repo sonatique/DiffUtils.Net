@@ -11,6 +11,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\DiffUtils.Core\DiffUtils.Core.csproj" />
+    <ProjectReference Include="..\DiffUtils.Hosting\DiffUtils.Hosting.csproj" />
   </ItemGroup>
 
   <!-- The single binary dispatches on its own file name, so ship one apphost

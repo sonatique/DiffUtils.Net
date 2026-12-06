@@ -45,7 +45,7 @@ public sealed class GetoptException : Exception
 /// </summary>
 public static class Getopt
 {
-    private static readonly bool Glibc = !OperatingSystem.IsWindows();
+    private static bool Glibc => Host.Settings.Flavor == Flavor.Glibc;
 
     public static GetoptResult Parse(string[] args, string shortSpec,
                                      IReadOnlyList<LongOption> longOptions)

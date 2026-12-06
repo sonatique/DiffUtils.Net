@@ -386,6 +386,7 @@ public static class Io
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private static void BuildEquivalenceClasses(Session s, FileData[] filevec)
     {
+        LocaleState loc = Host.LocaleState;
         var opt = s.Opt;
         var f0 = filevec[0];
         var f1 = filevec[1];
@@ -408,7 +409,7 @@ public static class Io
         bool ignoreCase = opt.IgnoreCase;
         var igWhite = opt.IgnoreWhiteSpace;
         bool diffLengthCompareAnyway =
-            igWhite != WhiteSpace.None || (Locale.IsUnicodeText && ignoreCase);
+            igWhite != WhiteSpace.None || (loc.IsUnicodeText && ignoreCase);
         bool sameLengthDiffContentsCompareAnyway = diffLengthCompareAnyway | ignoreCase;
 
         for (int f = 0; f < 2; f++)
@@ -525,10 +526,11 @@ public static class Io
 
     private static ulong HashLine(byte[] b, int start, int end, WhiteSpace ws, bool ignoreCase, long tabsize)
     {
+        LocaleState loc = Host.LocaleState;
         if (ws == WhiteSpace.None && !ignoreCase)
             return HashRaw(b, start, end);
 
-        if (Locale.IsUnicodeText && !Ascii.IsValid(b.AsSpan(start, end - start)))
+        if (loc.IsUnicodeText && !Ascii.IsValid(b.AsSpan(start, end - start)))
             return HashLineUtf8(b, start, end, ws, ignoreCase, tabsize);
 
         ulong h = 0;
@@ -539,8 +541,8 @@ public static class Io
                 for (int p = start; p < end && b[p] != (byte)'\n'; p++)
                 {
                     byte c = b[p];
-                    if (!ByteUtil.IsSpace(c))
-                        h = HashAdd(h, ignoreCase ? ToLower(c) : c);
+                    if (!loc.IsSpace(c))
+                        h = HashAdd(h, ignoreCase ? loc.ToLower(c) : c);
                 }
                 break;
 
@@ -548,19 +550,19 @@ public static class Io
                 for (int p = start; p < end && b[p] != (byte)'\n'; p++)
                 {
                     byte c = b[p];
-                    if (ByteUtil.IsSpace(c))
+                    if (loc.IsSpace(c))
                     {
                         while (true)
                         {
                             c = b[++p];
                             if (c == (byte)'\n')
                                 return h;
-                            if (!ByteUtil.IsSpace(c))
+                            if (!loc.IsSpace(c))
                                 break;
                         }
                         h = HashAdd(h, (byte)' ');
                     }
-                    h = HashAdd(h, ignoreCase ? ToLower(c) : c);
+                    h = HashAdd(h, ignoreCase ? loc.ToLower(c) : c);
                 }
                 break;
 
@@ -576,7 +578,7 @@ public static class Io
                         if (c == (byte)'\n') break;
                         long repetitions = 1;
 
-                        if ((ws & WhiteSpace.TrailingSpace) != 0 && ByteUtil.IsSpace(c))
+                        if ((ws & WhiteSpace.TrailingSpace) != 0 && loc.IsSpace(c))
                         {
                             int p1 = p;
                             while (true)
@@ -588,7 +590,7 @@ public static class Io
                                     done = true;
                                     break;
                                 }
-                                if (!ByteUtil.IsSpace(c1))
+                                if (!loc.IsSpace(c1))
                                     break;
                             }
                             if (done) break;
@@ -626,7 +628,7 @@ public static class Io
                             }
                         }
 
-                        if (ignoreCase) c = ToLower(c);
+                        if (ignoreCase) c = loc.ToLower(c);
                         do
                         {
                             h = HashAdd(h, c);
@@ -637,7 +639,7 @@ public static class Io
 
             default:
                 for (int p = start; p < end && b[p] != (byte)'\n'; p++)
-                    h = HashAdd(h, ignoreCase ? ToLower(b[p]) : b[p]);
+                    h = HashAdd(h, ignoreCase ? loc.ToLower(b[p]) : b[p]);
                 break;
         }
 
@@ -648,6 +650,7 @@ public static class Io
     private static ulong HashLineUtf8(byte[] b, int start, int end, WhiteSpace ws,
                                       bool ignoreCase, long tabsize)
     {
+        LocaleState loc = Host.LocaleState;
         ulong h = 0;
         int p = start;
 
@@ -659,7 +662,7 @@ public static class Io
             case WhiteSpace.AllSpace:
                 while (p < end && b[p] != (byte)'\n')
                 {
-                    Mcel g = Locale.ScanEncoded(b, p, end);
+                    Mcel g = loc.ScanEncoded(b, p, end);
                     p += g.Len;
                     if (!Unicode.IsSpace(g.Ch))
                         h = HashAdd(h, Value(g, ignoreCase));
@@ -669,7 +672,7 @@ public static class Io
             case WhiteSpace.SpaceChange:
                 while (p < end && b[p] != (byte)'\n')
                 {
-                    Mcel g = Locale.ScanEncoded(b, p, end);
+                    Mcel g = loc.ScanEncoded(b, p, end);
                     p += g.Len;
                     if (Unicode.IsSpace(g.Ch))
                     {
@@ -677,7 +680,7 @@ public static class Io
                         {
                             if (p >= end || b[p] == (byte)'\n')
                                 return h;
-                            g = Locale.ScanEncoded(b, p, end);
+                            g = loc.ScanEncoded(b, p, end);
                             p += g.Len;
                             if (!Unicode.IsSpace(g.Ch))
                                 break;
@@ -697,7 +700,7 @@ public static class Io
                     {
                         if (b[p] == (byte)'\n')
                             break;
-                        Mcel g = Locale.ScanEncoded(b, p, end);
+                        Mcel g = loc.ScanEncoded(b, p, end);
                         long repetitions = 1;
                         int ch;
 
@@ -720,7 +723,7 @@ public static class Io
                                         p = p1;
                                         goto hashingDone;
                                     }
-                                    Mcel g1 = Locale.ScanEncoded(b, p1, end);
+                                    Mcel g1 = loc.ScanEncoded(b, p1, end);
                                     if (!Unicode.IsSpace(g1.Ch))
                                         break;
                                     p1 += g1.Len;
@@ -777,7 +780,7 @@ public static class Io
             default:
                 while (p < end && b[p] != (byte)'\n')
                 {
-                    Mcel g = Locale.ScanEncoded(b, p, end);
+                    Mcel g = loc.ScanEncoded(b, p, end);
                     p += g.Len;
                     h = HashAdd(h, Value(g, ignoreCase));
                 }
@@ -787,12 +790,11 @@ public static class Io
         return h;
     }
 
-    private static byte ToLower(byte c) => Locale.ToLower(c);
-
     /// <summary>Port of io.c lines_differ for the unibyte (C locale) case.</summary>
     private static bool LinesDiffer(ReadOnlySpan<byte> s1, ReadOnlySpan<byte> s2, DiffOptions opt)
     {
-        if (Locale.IsUnicodeText)
+        LocaleState loc = Host.LocaleState;
+        if (loc.IsUnicodeText)
             return LinesDifferUtf8(s1, s2, opt);
 
         int t1 = 0, t2 = 0;
@@ -810,19 +812,19 @@ public static class Io
                 switch (ws)
                 {
                     case WhiteSpace.AllSpace:
-                        while (ByteUtil.IsSpace(c1) && c1 != (byte)'\n')
+                        while (loc.IsSpace(c1) && c1 != (byte)'\n')
                             c1 = t1 < s1.Length ? s1[t1++] : (byte)'\n';
-                        while (ByteUtil.IsSpace(c2) && c2 != (byte)'\n')
+                        while (loc.IsSpace(c2) && c2 != (byte)'\n')
                             c2 = t2 < s2.Length ? s2[t2++] : (byte)'\n';
                         break;
 
                     case WhiteSpace.SpaceChange:
-                        if (ByteUtil.IsSpace(c1))
+                        if (loc.IsSpace(c1))
                         {
                             while (c1 != (byte)'\n')
                             {
                                 c1 = t1 < s1.Length ? s1[t1++] : (byte)'\n';
-                                if (!ByteUtil.IsSpace(c1))
+                                if (!loc.IsSpace(c1))
                                 {
                                     --t1;
                                     c1 = (byte)' ';
@@ -830,12 +832,12 @@ public static class Io
                                 }
                             }
                         }
-                        if (ByteUtil.IsSpace(c2))
+                        if (loc.IsSpace(c2))
                         {
                             while (c2 != (byte)'\n')
                             {
                                 c2 = t2 < s2.Length ? s2[t2++] : (byte)'\n';
-                                if (!ByteUtil.IsSpace(c2))
+                                if (!loc.IsSpace(c2))
                                 {
                                     --t2;
                                     c2 = (byte)' ';
@@ -846,13 +848,13 @@ public static class Io
                         if (c1 != c2)
                         {
                             if (c2 == (byte)' ' && c1 != (byte)'\n'
-                                && t1 >= 2 && ByteUtil.IsSpace(s1[t1 - 2]))
+                                && t1 >= 2 && loc.IsSpace(s1[t1 - 2]))
                             {
                                 --t1;
                                 retry = true;
                             }
                             else if (c1 == (byte)' ' && c2 != (byte)'\n'
-                                     && t2 >= 2 && ByteUtil.IsSpace(s2[t2 - 2]))
+                                     && t2 >= 2 && loc.IsSpace(s2[t2 - 2]))
                             {
                                 --t2;
                                 retry = true;
@@ -862,14 +864,14 @@ public static class Io
 
                     case WhiteSpace.TrailingSpace:
                     case WhiteSpace.TabExpansionAndTrailingSpace:
-                        if (ByteUtil.IsSpace(c1) && ByteUtil.IsSpace(c2))
+                        if (loc.IsSpace(c1) && loc.IsSpace(c2))
                         {
                             if (c1 != (byte)'\n')
                             {
                                 int p = t1;
                                 byte c;
                                 while ((c = p < s1.Length ? s1[p] : (byte)'\n') != (byte)'\n'
-                                       && ByteUtil.IsSpace(c))
+                                       && loc.IsSpace(c))
                                     ++p;
                                 if (c != (byte)'\n')
                                     break;
@@ -879,7 +881,7 @@ public static class Io
                                 int p = t2;
                                 byte c;
                                 while ((c = p < s2.Length ? s2[p] : (byte)'\n') != (byte)'\n'
-                                       && ByteUtil.IsSpace(c))
+                                       && loc.IsSpace(c))
                                     ++p;
                                 if (c != (byte)'\n')
                                     break;
@@ -934,8 +936,8 @@ public static class Io
 
                 if (opt.IgnoreCase)
                 {
-                    c1 = ToLower(c1);
-                    c2 = ToLower(c2);
+                    c1 = loc.ToLower(c1);
+                    c2 = loc.ToLower(c2);
                 }
 
                 if (c1 != c2)
@@ -963,7 +965,7 @@ public static class Io
                 case 11:
                     break;
                 default:
-                    if (ByteUtil.IsPrint(c1)) column++;
+                    if (loc.IsPrint(c1)) column++;
                     if (column < opt.Tabsize) break;
                     goto case (byte)'\t';
                 case (byte)'\t':
@@ -983,6 +985,7 @@ public static class Io
     private static bool LinesDifferUtf8(ReadOnlySpan<byte> s1, ReadOnlySpan<byte> s2,
                                         DiffOptions opt)
     {
+        LocaleState loc = Host.LocaleState;
         int t1 = 0, t2 = 0;
         int tab = 0, column = 0;
         int ch1prev = 0;
@@ -990,8 +993,8 @@ public static class Io
 
         while (true)
         {
-            Mcel g1 = Locale.ScanEncoded(s1, t1);
-            Mcel g2 = Locale.ScanEncoded(s2, t2);
+            Mcel g1 = loc.ScanEncoded(s1, t1);
+            Mcel g2 = loc.ScanEncoded(s2, t2);
             t1 += g1.Len;
             t2 += g2.Len;
             int ch1 = g1.Ch;
@@ -1004,13 +1007,13 @@ public static class Io
                     case WhiteSpace.AllSpace:
                         while (ch1 != '\n' && Unicode.IsSpace(ch1))
                         {
-                            g1 = Locale.ScanEncoded(s1, t1);
+                            g1 = loc.ScanEncoded(s1, t1);
                             t1 += g1.Len;
                             ch1 = g1.Ch;
                         }
                         while (ch2 != '\n' && Unicode.IsSpace(ch2))
                         {
-                            g2 = Locale.ScanEncoded(s2, t2);
+                            g2 = loc.ScanEncoded(s2, t2);
                             t2 += g2.Len;
                             ch2 = g2.Ch;
                         }
@@ -1021,7 +1024,7 @@ public static class Io
                         {
                             while (ch1 != '\n')
                             {
-                                g1 = Locale.ScanEncoded(s1, t1);
+                                g1 = loc.ScanEncoded(s1, t1);
                                 t1 += g1.Len;
                                 ch1 = g1.Ch;
                                 if (!Unicode.IsSpace(ch1))
@@ -1036,7 +1039,7 @@ public static class Io
                         {
                             while (ch2 != '\n')
                             {
-                                g2 = Locale.ScanEncoded(s2, t2);
+                                g2 = loc.ScanEncoded(s2, t2);
                                 t2 += g2.Len;
                                 ch2 = g2.Ch;
                                 if (!Unicode.IsSpace(ch2))
@@ -1071,7 +1074,7 @@ public static class Io
                                 int p = t1;
                                 while (p < s1.Length && s1[p] != (byte)'\n')
                                 {
-                                    Mcel g = Locale.ScanEncoded(s1, p);
+                                    Mcel g = loc.ScanEncoded(s1, p);
                                     if (Unicode.IsSpace(g.Ch))
                                         break;
                                     p += g.Len;
@@ -1084,7 +1087,7 @@ public static class Io
                                 int p = t2;
                                 while (p < s2.Length && s2[p] != (byte)'\n')
                                 {
-                                    Mcel g = Locale.ScanEncoded(s2, p);
+                                    Mcel g = loc.ScanEncoded(s2, p);
                                     if (!Unicode.IsSpace(g.Ch))
                                         break;
                                     p += g.Len;
@@ -1119,7 +1122,7 @@ public static class Io
                                 {
                                     break;
                                 }
-                                g1 = Locale.ScanEncoded(s1, t1);
+                                g1 = loc.ScanEncoded(s1, t1);
                                 t1 += g1.Len;
                                 ch1 = g1.Ch;
                             }
@@ -1139,7 +1142,7 @@ public static class Io
                                 {
                                     break;
                                 }
-                                g2 = Locale.ScanEncoded(s2, t2);
+                                g2 = loc.ScanEncoded(s2, t2);
                                 t2 += g2.Len;
                                 ch2 = g2.Ch;
                             }

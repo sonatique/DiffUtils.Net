@@ -18,126 +18,32 @@ public static class FileLoader
             f.Kind = FileKind.Stdin;
             f.Desc = 0;
             f.Size = -1;
-            f.LastWriteUtc = DateTime.UtcNow;
+            f.LastWriteUtc = Host.Settings.Clock.GetUtcNow().UtcDateTime;
             return f;
         }
 
-        try
+        FileResult<FileStatus> status = Host.Settings.FileSystem.Status(name, !noDereference);
+        if (status.Ok)
         {
-            if (noDereference && IsReparsePoint(name))
-            {
-                f.Kind = FileKind.Symlink;
-                f.Desc = OpenDesc;
-                f.LinkTarget = ReadLinkTarget(name);
-                var linkInfo = new FileInfo(name);
-                f.LastWriteUtc = linkInfo.LastWriteTimeUtc;
-                f.Size = linkInfo.Exists ? linkInfo.Length : 0;
-                return f;
-            }
-
-            try
-            {
-                var info = new FileInfo(name);
-                if (info.Exists)
-                {
-                    f.Kind = FileKind.Regular;
-                    f.Desc = OpenDesc;
-                    f.LastWriteUtc = info.LastWriteTimeUtc;
-                    f.Size = info.Length;
-                    return f;
-                }
-            }
-            catch (ArgumentException)
-            {
-                // Fall through to the nonexistent path diagnostics.
-            }
-
-            if (Directory.Exists(name))
-            {
-                f.Kind = FileKind.Directory;
-                f.Desc = OpenDesc;
-                var di = new DirectoryInfo(name);
-                f.LastWriteUtc = di.LastWriteTimeUtc;
-                f.Size = -1;
-                return f;
-            }
-
-            // Broken symlink with --no-dereference still exists as a link.
-            if (noDereference)
-            {
-                string? target = ReadLinkTarget(name);
-                if (target != null)
-                {
-                    f.Kind = FileKind.Symlink;
-                    f.Desc = OpenDesc;
-                    f.LinkTarget = target;
-                    f.LastWriteUtc = DateTime.UnixEpoch;
-                    f.Size = 0;
-                    return f;
-                }
-            }
-
-            f.Kind = FileKind.Nonexistent;
-            f.Desc = -1;
-            f.Size = 0;
-            f.ErrorMessage = "No such file or directory";
-
-            // A path that ends in a separator but names a regular file is
-            // ENOTDIR, e.g. "diff file/ other".
-            if (Path.EndsInDirectorySeparator(name))
-            {
-                string trimmed = name.TrimEnd(Path.DirectorySeparatorChar,
-                                              Path.AltDirectorySeparatorChar);
-                if (trimmed.Length != 0 && File.Exists(trimmed))
-                    f.ErrorMessage = "Not a directory";
-            }
+            f.Kind = status.Value.Kind;
+            f.Desc = OpenDesc;
+            f.Size = status.Value.Size;
+            f.LastWriteUtc = status.Value.LastWriteUtc;
+            f.LinkTarget = status.Value.LinkTarget;
         }
-        catch (UnauthorizedAccessException)
+        else
         {
             f.Kind = FileKind.Nonexistent;
             f.Desc = -1;
             f.Size = 0;
-            f.ErrorMessage = "Permission denied";
+            f.Error = status.Error;
         }
-        catch (IOException ex)
-        {
-            f.Kind = FileKind.Nonexistent;
-            f.Desc = -1;
-            f.Size = 0;
-            f.ErrorMessage = ErrorText.Describe(ex);
-        }
-
         return f;
-    }
-
-    private static bool IsReparsePoint(string name)
-    {
-        try
-        {
-            return (File.GetAttributes(name) & FileAttributes.ReparsePoint) != 0;
-        }
-        catch
-        {
-            return false;
-        }
-    }
-
-    private static string? ReadLinkTarget(string name)
-    {
-        try
-        {
-            var target = File.ResolveLinkTarget(name, returnFinalTarget: false);
-            return target?.FullName;
-        }
-        catch
-        {
-            return null;
-        }
     }
 
     /// <summary>
     /// Reads the file into a padded buffer. A failure sets HadError and
-    /// ErrorMessage and leaves the buffer empty; the caller reports it.
+    /// Error and leaves the buffer empty; the caller reports it.
     /// </summary>
     public static void Load(Session s, FileData f)
     {
@@ -168,29 +74,45 @@ public static class FileLoader
             {
                 if (s.StdinBuffer == null)
                 {
-                    using Stream stdin = Console.OpenStandardInput();
+                    using Stream stdin = Host.Settings.FileSystem.OpenStandardInput();
                     s.StdinBuffer = ReadPadded(stdin, out s.StdinLength);
                 }
                 SetPadded(f, s.StdinBuffer, s.StdinLength);
                 return;
             }
 
-            using var stream = new FileStream(f.Name, FileMode.Open, FileAccess.Read,
-                                              FileShare.Read, 1,
-                                              FileOptions.SequentialScan);
+            FileResult<Stream> opened = Host.Settings.FileSystem.OpenRead(f.Name);
+            if (!opened.Ok)
+            {
+                Fail(f, opened.Error);
+                return;
+            }
+            using Stream stream = opened.Value;
             byte[] buffer = ReadPadded(stream, out int length);
             SetPadded(f, buffer, length);
             f.Size = length;
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException
-                                   or OutOfMemoryException)
+        catch (FileErrorException ex)
         {
-            f.HadError = true;
-            f.ErrorMessage = ErrorText.Describe(ex);
-            f.Buffer = Array.Empty<byte>();
-            f.Buffered = 0;
-            f.BufferPadded = false;
+            Fail(f, ex.Error);
         }
+        catch (FileTooLargeException)
+        {
+            Fail(f, FileError.TooLarge);
+        }
+        catch (OutOfMemoryException)
+        {
+            Fail(f, FileError.OutOfMemory);
+        }
+    }
+
+    private static void Fail(FileData f, FileError error)
+    {
+        f.HadError = true;
+        f.Error = error;
+        f.Buffer = Array.Empty<byte>();
+        f.Buffered = 0;
+        f.BufferPadded = false;
     }
 
     private static void SetPadded(FileData f, byte[] buffer, int length)
@@ -257,7 +179,7 @@ public static class FileLoader
 public sealed class FileTooLargeException : IOException
 {
     public FileTooLargeException()
-        : base(ErrorText.FileTooLarge)
+        : base("File too large")
     {
     }
 }

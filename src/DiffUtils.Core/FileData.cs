@@ -38,7 +38,7 @@ public sealed class FileData
     public string? LinkTarget;
     public string FullPath = "";
     public bool HadError;
-    public string? ErrorMessage;
+    public FileError? Error;
     public int Desc = -1; // -1 nonexistent, 0 stdin, >=1 open file; equal values mean one file
     public bool Loaded;
 

@@ -8,6 +8,8 @@ namespace DiffUtils;
 /// </summary>
 public static class DiffEngine
 {
+    private static IFileSystem FileSystem => Host.Settings.FileSystem;
+
     public const int Success = 0;
     public const int Different = 1;
     public const int Trouble = 2;
@@ -101,7 +103,7 @@ public static class DiffEngine
             Loaded = true,
             Buffer = data,
             Size = data.Length,
-            LastWriteUtc = DateTime.UtcNow,
+            LastWriteUtc = Host.Settings.Clock.GetUtcNow().UtcDateTime,
         };
     }
 
@@ -191,7 +193,7 @@ public static class DiffEngine
         {
             string name = name0 ?? name1!;
             string dir = parent![name0 != null ? 0 : 1];
-            s.Message($"Only in {Quote.Shell(dir)}: {Quote.Shell(Path.GetFileName(name))}\n");
+            s.Message($"Only in {Quote.Shell(dir)}: {Quote.Shell(FileSystem.FileName(name))}\n");
             return Different;
         }
 
@@ -201,7 +203,7 @@ public static class DiffEngine
         if (nonexistent0)
         {
             actual0 = parent != null
-                ? JoinName(parent[0], Path.GetFileName(name1!))
+                ? JoinName(parent[0], FileSystem.FileName(name1!))
                 : name1!;
             actual1 = name1!;
         }
@@ -209,7 +211,7 @@ public static class DiffEngine
         {
             actual0 = name0!;
             actual1 = parent != null
-                ? JoinName(parent[1], Path.GetFileName(name0!))
+                ? JoinName(parent[1], FileSystem.FileName(name0!))
                 : name0!;
         }
         else
@@ -255,7 +257,7 @@ public static class DiffEngine
                 s.Error($"{s.ProgramName}: cannot compare '-' to a directory\n");
                 return Trouble;
             }
-            string baseName = Path.GetFileName(file.Name);
+            string baseName = FileSystem.FileName(file.Name);
             string candidate = JoinName(dir.Name, baseName);
             var replaced = FileLoader.Probe(candidate, opt.NoDereferenceSymlinks);
             if (dirArg == 0) { f0 = replaced; f1 = file; }
@@ -291,7 +293,7 @@ public static class DiffEngine
                     ? FileKind.Regular
                     : other.Kind;
                 file.Size = 0;
-                file.ErrorMessage = null;
+                file.Error = null;
                 file.Desc = -1;
             }
         }
@@ -311,7 +313,7 @@ public static class DiffEngine
             if (!file.Exists)
             {
                 s.Error($"{s.ProgramName}: {Quote.Shell(file.Name)}: " +
-                        (file.ErrorMessage ?? "No such file or directory") + "\n");
+                        (file.Error ?? FileError.NotFound).Message + "\n");
                 status = Trouble;
             }
         }
@@ -362,7 +364,7 @@ public static class DiffEngine
             if (parent != null)
             {
                 string dname = parent[existing ? 1 : 0];
-                string bname = Path.GetFileName(e.Name);
+                string bname = FileSystem.FileName(e.Name);
                 s.Message($"Only in {Quote.Shell(dname)}: {Quote.Shell(bname)}\n");
             }
             return Different;
@@ -455,7 +457,7 @@ public static class DiffEngine
         if (a.Size != b.Size || a.LastWriteUtc != b.LastWriteUtc) return false;
 
         bool followFinal = a.Kind != FileKind.Symlink;
-        return FileIdentity.SamePath(RealPath(s, a, 0, topLevel, followFinal),
+        return FileSystem.SamePath(RealPath(s, a, 0, topLevel, followFinal),
                                      RealPath(s, b, 1, topLevel, followFinal));
     }
 
@@ -468,11 +470,11 @@ public static class DiffEngine
     {
         List<string?> stack = s.DirectoryStack[side];
         if (topLevel || stack.Count == 0 || stack[^1] is not string parent)
-            return FileIdentity.RealPath(f.FullPath, followFinal);
+            return FileSystem.RealPath(f.FullPath, followFinal);
 
-        string entry = Path.Join(parent, Path.GetFileName(f.FullPath));
-        if (followFinal && FileIdentity.IsLink(entry))
-            return FileIdentity.RealPath(entry);
+        string entry = FileSystem.Join(parent, FileSystem.FileName(f.FullPath));
+        if (followFinal && FileSystem.IsLink(entry))
+            return FileSystem.RealPath(entry);
         return entry;
     }
 
@@ -488,10 +490,10 @@ public static class DiffEngine
                 loop[i] = true;
                 continue;
             }
-            real[i] = FileIdentity.RealPath(dirs[i].Name);
+            real[i] = FileSystem.RealPath(dirs[i].Name);
             string? path = real[i];
             loop[i] = path != null
-                      && s.DirectoryStack[i].Exists(p => FileIdentity.SamePath(p, path));
+                      && s.DirectoryStack[i].Exists(p => FileSystem.SamePath(p, path));
         }
 
         if (loop[0] && loop[1])
@@ -567,25 +569,22 @@ public static class DiffEngine
     {
         if (dir.NonexistentOriginal || !dir.Exists) return Array.Empty<string>();
 
-        try
+        FileResult<string[]> entries = FileSystem.ListDirectory(dir.Name);
+        if (!entries.Ok)
         {
-            var result = new List<string>();
-            foreach (string entry in Directory.EnumerateFileSystemEntries(dir.Name))
-            {
-                string name = Path.GetFileName(entry);
-                if (name == "." || name == "..") continue;
-                if (startFile != null
-                    && CompareNamesForStart(s.Opt, name, startFile) < 0) continue;
-                if (IsExcluded(s.Opt, name)) continue;
-                result.Add(name);
-            }
-            return result.ToArray();
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            s.Error($"{s.ProgramName}: {Quote.Shell(dir.Name)}: {ex.Message}\n");
+            s.Error($"{s.ProgramName}: {Quote.Shell(dir.Name)}: {entries.Error.Message}\n");
             return Array.Empty<string>();
         }
+
+        var result = new List<string>();
+        foreach (string name in entries.Value)
+        {
+            if (startFile != null
+                && CompareNamesForStart(s.Opt, name, startFile) < 0) continue;
+            if (IsExcluded(s.Opt, name)) continue;
+            result.Add(name);
+        }
+        return result.ToArray();
     }
 
     private static bool IsExcluded(DiffOptions opt, string name)
@@ -881,7 +880,7 @@ public static class DiffEngine
             FileLoader.Load(s, file);
             if (file.HadError)
             {
-                s.Error($"{s.ProgramName}: {Quote.Shell(file.Name)}: {file.ErrorMessage}\n");
+                s.Error($"{s.ProgramName}: {Quote.Shell(file.Name)}: {file.Error!.Message}\n");
                 ok = false;
             }
         }

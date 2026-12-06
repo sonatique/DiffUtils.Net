@@ -1,33 +1,50 @@
-namespace DiffUtils;
+namespace DiffUtils.Hosting;
 
-/// <summary>Turns .NET I/O exceptions into the strerror-style text GNU prints.</summary>
+/// <summary>Turns .NET I/O exceptions into the strerror-style errors GNU prints.</summary>
 public static class ErrorText
 {
-    public const string FileTooLarge = "File too large";
-    public const string MemoryExhausted = "memory exhausted";
+    public static string Describe(Exception ex) => Error(ex).Message;
 
-    public static string Describe(Exception ex)
+    public static FileError Error(Exception ex)
     {
         switch (ex)
         {
+            case FileErrorException fe:
+                return fe.Error;
             case UnauthorizedAccessException:
-                return "Permission denied";
+                return new(FileErrorKind.PermissionDenied, "Permission denied");
             case FileNotFoundException:
             case DirectoryNotFoundException:
-                return "No such file or directory";
+                return FileError.NotFound;
             case PathTooLongException:
-                return "File name too long";
+                return new(FileErrorKind.NameTooLong, "File name too long");
             case OutOfMemoryException:
-                return MemoryExhausted;
+                return FileError.OutOfMemory;
+            case FileTooLargeException:
+                return FileError.TooLarge;
             case IOException io when !OperatingSystem.IsWindows()
                                      && io.HResult > 0 && io.HResult < 4096
                                      && Strerror(io.HResult) is { } text:
                 // On Unix the runtime stores the raw errno in HResult.
-                return text;
+                return new(Kind(io.HResult), text);
             default:
-                return ex.Message;
+                return new(FileErrorKind.Other, ex.Message);
         }
     }
+
+    // errno values shared by Linux and other Unix systems.
+    private static FileErrorKind Kind(int errno) => errno switch
+    {
+        2 => FileErrorKind.NotFound,
+        5 => FileErrorKind.Io,
+        12 => FileErrorKind.OutOfMemory,
+        13 => FileErrorKind.PermissionDenied,
+        20 => FileErrorKind.NotDirectory,
+        21 => FileErrorKind.IsDirectory,
+        27 => FileErrorKind.TooLarge,
+        _ when OperatingSystem.IsLinux() && errno == 36 => FileErrorKind.NameTooLong,
+        _ => FileErrorKind.Other,
+    };
 
     /// <summary>
     /// glibc 2.39 strerror text for a Linux errno. Elsewhere only 1 to 34

@@ -157,6 +157,7 @@ public static class SdiffOutput
     private static long PrintHalfLine(Session s, FileData file, long line,
                                       long indent, long outBound)
     {
+        LocaleState loc = Host.LocaleState;
         long inPosition = 0;
         long outPosition = 0;
         int start = file.LineStart(line);
@@ -224,10 +225,10 @@ public static class SdiffOutput
 
                 default:
                     {
-                        if (Locale.IsUnicodeText && c >= 0x80)
+                        if (loc.IsUnicodeText && c >= 0x80)
                         {
                             int byteStart = p - 1;
-                            Mcel g = Locale.ScanEncoded(file.Buffer, byteStart, limit);
+                            Mcel g = loc.ScanEncoded(file.Buffer, byteStart, limit);
                             int width = g.Err != 0 ? 1 : Unicode.Width(g.Ch);
                             if (0 < width)
                                 inPosition += width;
@@ -242,7 +243,7 @@ public static class SdiffOutput
                         {
                             // GNU takes the width from wcwidth; in the unibyte C
                             // locale only printable characters advance the column.
-                            int width = ByteUtil.DisplayWidth(c);
+                            int width = loc.DisplayWidth(c);
                             inPosition += width;
                             if (inPosition <= outBound)
                             {

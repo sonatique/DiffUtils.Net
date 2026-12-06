@@ -1,4 +1,4 @@
-namespace DiffUtils;
+namespace DiffUtils.Hosting;
 
 public static class FileIdentity
 {
