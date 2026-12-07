@@ -1,6 +1,10 @@
 # Changelog
 
-## Unreleased
+## 0.2.1.32 - 2026-12-08
+
+Second public release. The libraries target .NET 8 and .NET 10, stream
+comparisons accept diff options and labels, and the exclude matcher follows
+GNU `fnmatch` for escapes, classes and bracket ranges.
 
 ### Changed
 
@@ -37,6 +41,14 @@
 - A `-x`/`-X` pattern stops at an unknown class name such as `[[:foo:]]`,
   as `fnmatch` does: an earlier match in the same bracket still counts, and a
   negated bracket matches nothing.
+
+### Validation
+
+- 176 unit tests on `net8.0` and on `net10.0`.
+- 388 conformance cases against GNU diffutils 3.12 (14 skipped on Windows).
+- Differential fuzzers for `diff`, `cmp`, `diff3`, `sdiff`, directories,
+  pagination, UTF-8 and multibyte locales.
+- 50.3% line and 45.8% branch coverage.
 
 ## 0.1.3.12 - 2026-12-07
 
