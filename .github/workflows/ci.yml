@@ -15,9 +15,9 @@ jobs:
       DIFFUTILS_ORACLE: C:\Program Files\Git\usr\bin
       DIFFUTILS_OURS: ${{ github.workspace }}\src\DiffUtils.Cli\bin\Release\net10.0\diffutils.exe
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: |
             8.0.x
@@ -48,9 +48,9 @@ jobs:
       DIFFUTILS_ORACLE: ${{ github.workspace }}/gnu/bin
       DIFFUTILS_OURS: ${{ github.workspace }}/src/DiffUtils.Cli/bin/Release/net10.0/diffutils
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: |
             8.0.x
@@ -97,7 +97,7 @@ jobs:
                   sys.exit('coverage below the 45% line / 40% branch floor')
           EOF
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: coverage
           path: coverage/**/coverage.cobertura.xml
@@ -106,7 +106,7 @@ jobs:
       - name: Pack
         run: dotnet pack DiffUtils.slnx -c Release --no-build -o packages
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: packages
           path: packages
@@ -140,9 +140,9 @@ jobs:
   macos:
     runs-on: macos-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: |
             8.0.x
@@ -171,9 +171,9 @@ jobs:
   aot:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: 10.0.x
 
@@ -199,11 +199,11 @@ jobs:
   performance:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: 10.0.x
 
