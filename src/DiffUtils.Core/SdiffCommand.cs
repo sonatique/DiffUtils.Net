@@ -328,7 +328,7 @@ public static class SdiffCommand
 
         long lline = 1, rline = 1;
 
-        for (;;)
+        for (; ; )
         {
             int snarfed = diff.Snarf(out byte[] diffHelp);
             if (snarfed <= 0)
@@ -429,7 +429,7 @@ public static class SdiffCommand
                              Output outfile, Output stdout, Output errw, ByteInput stdin,
                              MergeState state)
     {
-        for (;;)
+        for (; ; )
         {
             bool gotcmd = false;
             int cmd0 = 0, cmd1 = 0;
@@ -755,7 +755,7 @@ public static class SdiffCommand
 
         public int SkipWhite()
         {
-            for (;;)
+            for (; ; )
             {
                 int c = ReadByte();
                 if (c == -1 || (!IsCSpace((byte)c) || c == '\n'))

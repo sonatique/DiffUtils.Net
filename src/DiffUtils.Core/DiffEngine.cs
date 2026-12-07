@@ -627,57 +627,22 @@ public static class DiffEngine
 
     private static bool GlobMatch(string pattern, string text, bool ignoreCase)
     {
-        char Fold(char c) => ignoreCase ? char.ToLowerInvariant(c) : c;
-
         int p = 0, t = 0;
         int starP = -1, starT = 0;
         while (t < text.Length)
         {
             if (p < pattern.Length)
             {
-                char pc = pattern[p];
-                if (pc == '*')
+                if (pattern[p] == '*')
                 {
                     starP = p++;
                     starT = t;
                     continue;
                 }
-                if (pc == '?' || Fold(pc) == Fold(text[t]))
+                if (MatchAtom(pattern, ref p, text[t], ignoreCase))
                 {
-                    p++;
                     t++;
                     continue;
-                }
-                if (pc == '[')
-                {
-                    int end = pattern.IndexOf(']', p + 1);
-                    if (end > p)
-                    {
-                        bool neg = pattern[p + 1] is '!' or '^';
-                        int k = p + 1 + (neg ? 1 : 0);
-                        bool hit = false;
-                        while (k < end)
-                        {
-                            if (k + 2 < end && pattern[k + 1] == '-')
-                            {
-                                if (Fold(pattern[k]) <= Fold(text[t])
-                                    && Fold(text[t]) <= Fold(pattern[k + 2]))
-                                    hit = true;
-                                k += 3;
-                            }
-                            else
-                            {
-                                if (Fold(pattern[k]) == Fold(text[t])) hit = true;
-                                k++;
-                            }
-                        }
-                        if (hit != neg)
-                        {
-                            p = end + 1;
-                            t++;
-                            continue;
-                        }
-                    }
                 }
             }
             if (starP >= 0)
@@ -690,6 +655,164 @@ public static class DiffEngine
         }
         while (p < pattern.Length && pattern[p] == '*') p++;
         return p == pattern.Length;
+    }
+
+    // One fnmatch atom: a literal, '?', an escape, or a bracket expression.
+    private static bool MatchAtom(string pattern, ref int p, char c, bool ignoreCase)
+    {
+        char Fold(char x) => ignoreCase ? char.ToLowerInvariant(x) : x;
+
+        if (pattern[p] == '\\')
+        {
+            if (p + 1 >= pattern.Length)
+            {
+                // fnmatch treats a trailing backslash as a literal one.
+                if (Fold('\\') != Fold(c))
+                    return false;
+                p++;
+                return true;
+            }
+            if (Fold(pattern[p + 1]) != Fold(c))
+                return false;
+            p += 2;
+            return true;
+        }
+
+        if (pattern[p] == '?')
+        {
+            p++;
+            return true;
+        }
+
+        if (pattern[p] == '[')
+        {
+            int end = FindBracketEnd(pattern, p);
+            if (end < 0)
+            {
+                // An unmatched '[' is an ordinary character.
+                if (Fold('[') != Fold(c))
+                    return false;
+                p++;
+                return true;
+            }
+            if (!MatchBracket(pattern, p, end, c, ignoreCase))
+                return false;
+            p = end + 1;
+            return true;
+        }
+
+        if (Fold(pattern[p]) != Fold(c))
+            return false;
+        p++;
+        return true;
+    }
+
+    // Index of the ']' that closes the bracket expression starting at START,
+    // or -1. A ']' first in the list, escaped characters and [:class:] names
+    // do not close it.
+    private static int FindBracketEnd(string pattern, int start)
+    {
+        int k = start + 1;
+        if (k < pattern.Length && pattern[k] is '!' or '^')
+            k++;
+        if (k < pattern.Length && pattern[k] == ']')
+            k++;
+        for (; k < pattern.Length; k++)
+        {
+            if (pattern[k] == '\\' && k + 1 < pattern.Length)
+            {
+                k++;
+                continue;
+            }
+            if (pattern[k] == '[' && k + 1 < pattern.Length && pattern[k + 1] == ':')
+            {
+                int close = pattern.IndexOf(":]", k + 2, StringComparison.Ordinal);
+                if (close >= 0)
+                {
+                    k = close + 1;
+                    continue;
+                }
+            }
+            if (pattern[k] == ']')
+                return k;
+        }
+        return -1;
+    }
+
+    private static bool MatchBracket(string pattern, int start, int end, char c, bool ignoreCase)
+    {
+        char Fold(char x) => ignoreCase ? char.ToLowerInvariant(x) : x;
+
+        bool neg = pattern[start + 1] is '!' or '^';
+        int k = start + 1 + (neg ? 1 : 0);
+        bool hit = false;
+
+        if (k < end && pattern[k] == ']')
+        {
+            if (Fold(']') == Fold(c))
+                hit = true;
+            k++;
+        }
+
+        while (k < end)
+        {
+            if (pattern[k] == '\\' && k + 1 < end)
+            {
+                if (Fold(pattern[k + 1]) == Fold(c))
+                    hit = true;
+                k += 2;
+                continue;
+            }
+
+            if (pattern[k] == '[' && k + 1 < end && pattern[k + 1] == ':')
+            {
+                int close = pattern.IndexOf(":]", k + 2, StringComparison.Ordinal);
+                if (close >= 0 && close <= end)
+                {
+                    if (ClassMatches(pattern[(k + 2)..close], c))
+                        hit = true;
+                    k = close + 2;
+                    continue;
+                }
+            }
+
+            if (k + 2 < end && pattern[k + 1] == '-')
+            {
+                if (Fold(pattern[k]) <= Fold(c) && Fold(c) <= Fold(pattern[k + 2]))
+                    hit = true;
+                k += 3;
+                continue;
+            }
+
+            if (Fold(pattern[k]) == Fold(c))
+                hit = true;
+            k++;
+        }
+
+        return hit != neg;
+    }
+
+    // The names fnmatch accepts in [:name:]; unknown names match nothing.
+    // FNM_CASEFOLD folds literal characters but not class tests, so
+    // --ignore-file-name-case leaves [[:lower:]] and [[:upper:]] exact.
+    private static bool ClassMatches(string name, char c)
+    {
+        return name switch
+        {
+            "alnum" => char.IsLetterOrDigit(c),
+            "alpha" => char.IsLetter(c),
+            "blank" => c is ' ' or '\t',
+            "cntrl" => char.IsControl(c),
+            "digit" => char.IsDigit(c),
+            "graph" => !char.IsWhiteSpace(c) && !char.IsControl(c),
+            "lower" => char.IsLower(c),
+            "print" => !char.IsControl(c),
+            "punct" => char.IsPunctuation(c) || char.IsSymbol(c),
+            "space" => char.IsWhiteSpace(c),
+            "upper" => char.IsUpper(c),
+            "xdigit" => char.IsAsciiHexDigit(c),
+            _ => false,
+        };
     }
 
     // dir.c compares directory names with compare_names, which ignores case

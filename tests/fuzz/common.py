@@ -8,13 +8,16 @@ _suffix = ".exe" if os.name == "nt" else ""
 _exe = "diffutils" + _suffix
 OURS = os.environ.get("DIFFUTILS_OURS")
 if OURS is None:
-    for _config in ("Release", "Debug"):
-        _candidate = _repo / "src" / "DiffUtils.Cli" / "bin" / _config / "net9.0" / _exe
-        if _candidate.exists():
-            OURS = str(_candidate)
+    for _tfm in ("net10.0", "net9.0", "net8.0"):
+        for _config in ("Release", "Debug"):
+            _candidate = _repo / "src" / "DiffUtils.Cli" / "bin" / _config / _tfm / _exe
+            if _candidate.exists():
+                OURS = str(_candidate)
+                break
+        if OURS is not None:
             break
     else:
-        OURS = str(_repo / "src" / "DiffUtils.Cli" / "bin" / "Debug" / "net9.0" / _exe)
+        OURS = str(_repo / "src" / "DiffUtils.Cli" / "bin" / "Debug" / "net10.0" / _exe)
 
 def oracle(tool):
     return os.path.join(ORACLE, tool + _suffix)

@@ -8,13 +8,13 @@ the same harnesses used while developing the port.
 - `DIFFUTILS_ORACLE`: directory containing `diff`, `cmp`, `diff3`, `sdiff`
   (the 3.12 reference). Defaults to `C:\Program Files\Git\usr\bin`.
 - `DIFFUTILS_OURS`: our executable. Defaults to the Debug build under
-  `src\DiffUtils.Cli\bin\Debug\net9.0\diffutils.exe`.
+  `src\DiffUtils.Cli\bin\Debug\net10.0\diffutils.exe`.
 
 ## Run everything
 
 ```powershell
 $env:DIFFUTILS_ORACLE = 'C:\Program Files\Git\usr\bin'
-$env:DIFFUTILS_OURS   = 'C:\...\DiffUtils\src\DiffUtils.Cli\bin\Release\net9.0\diffutils.exe'
+$env:DIFFUTILS_OURS   = 'C:\...\DiffUtils\src\DiffUtils.Cli\bin\Release\net10.0\diffutils.exe'
 python tests\fuzz\run_all.py
 ```
 
@@ -65,7 +65,7 @@ about 180 MB of temporary files and takes several minutes:
 
 ```powershell
 $env:DIFFUTILS_ORACLE = 'C:\Program Files\Git\usr\bin'
-$env:DIFFUTILS_OURS   = 'C:\...\src\DiffUtils.Cli\bin\Release\net9.0\diff.exe'
+$env:DIFFUTILS_OURS   = 'C:\...\src\DiffUtils.Cli\bin\Release\net10.0\diff.exe'
 python tests\perf\bench.py
 ```
 

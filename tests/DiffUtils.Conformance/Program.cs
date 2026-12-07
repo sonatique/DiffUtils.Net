@@ -101,18 +101,21 @@ public static class Program
         {
             foreach (string candidateConfig in new[] { config, "Release", "Debug" })
             {
-                string candidate = Path.Combine(
-                    dir, "src", "DiffUtils.Cli", "bin", candidateConfig, "net9.0",
-                    Exe("diffutils"));
-                if (File.Exists(candidate))
-                    return candidate;
+                foreach (string tfm in new[] { "net10.0", "net9.0", "net8.0" })
+                {
+                    string candidate = Path.Combine(
+                        dir, "src", "DiffUtils.Cli", "bin", candidateConfig, tfm,
+                        Exe("diffutils"));
+                    if (File.Exists(candidate))
+                        return candidate;
+                }
             }
             dir = Path.GetDirectoryName(dir.TrimEnd(Path.DirectorySeparatorChar));
         }
 
         return Path.Combine(
             AppContext.BaseDirectory, "..", "..", "..", "..", "..",
-            "src", "DiffUtils.Cli", "bin", config, "net9.0", Exe("diffutils"));
+            "src", "DiffUtils.Cli", "bin", config, "net10.0", Exe("diffutils"));
     }
 
     private static string Exe(string name)

@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security report
+    url: https://github.com/sonatique/diffutils.net/security/advisories/new
+    about: Report a vulnerability privately, not in a public issue.
+  - name: GNU diffutils documentation
+    url: https://www.gnu.org/software/diffutils/manual/
+    about: Reference behavior for diff, cmp, diff3 and sdiff.

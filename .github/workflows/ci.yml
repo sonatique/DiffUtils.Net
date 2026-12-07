@@ -13,16 +13,19 @@ jobs:
     runs-on: windows-latest
     env:
       DIFFUTILS_ORACLE: C:\Program Files\Git\usr\bin
-      DIFFUTILS_OURS: ${{ github.workspace }}\src\DiffUtils.Cli\bin\Release\net9.0\diffutils.exe
+      DIFFUTILS_OURS: ${{ github.workspace }}\src\DiffUtils.Cli\bin\Release\net10.0\diffutils.exe
     steps:
       - uses: actions/checkout@v4
 
       - uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: 9.0.x
+          dotnet-version: 10.0.x
 
       - name: Build
         run: dotnet build DiffUtils.slnx -c Release
+
+      - name: Formatting
+        run: dotnet format DiffUtils.slnx --verify-no-changes --no-restore
 
       - name: Unit tests
         run: dotnet test tests\DiffUtils.Tests -c Release --no-build
@@ -41,13 +44,13 @@ jobs:
     runs-on: ubuntu-24.04
     env:
       DIFFUTILS_ORACLE: ${{ github.workspace }}/gnu/bin
-      DIFFUTILS_OURS: ${{ github.workspace }}/src/DiffUtils.Cli/bin/Release/net9.0/diffutils
+      DIFFUTILS_OURS: ${{ github.workspace }}/src/DiffUtils.Cli/bin/Release/net10.0/diffutils
     steps:
       - uses: actions/checkout@v4
 
       - uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: 9.0.x
+          dotnet-version: 10.0.x
 
       - name: Generated glibc classes are current
         run: |
@@ -67,7 +70,31 @@ jobs:
         run: dotnet build DiffUtils.slnx -c Release
 
       - name: Unit tests
-        run: dotnet test tests/DiffUtils.Tests -c Release --no-build
+        run: |
+          dotnet test tests/DiffUtils.Tests -c Release --no-build \
+            --collect:"XPlat Code Coverage" --results-directory coverage
+
+      - name: Coverage gate
+        run: |
+          python3 - <<'EOF'
+          import glob
+          import sys
+          import xml.etree.ElementTree as ET
+
+          path = glob.glob('coverage/**/coverage.cobertura.xml', recursive=True)[0]
+          root = ET.parse(path).getroot()
+          line = float(root.get('line-rate')) * 100
+          branch = float(root.get('branch-rate')) * 100
+          print(f'line coverage {line:.1f}%, branch coverage {branch:.1f}%')
+          if line < 45 or branch < 40:
+              sys.exit('coverage below the 45% line / 40% branch floor')
+          EOF
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: coverage
+          path: coverage/**/coverage.cobertura.xml
+          if-no-files-found: error
 
       - name: Pack
         run: dotnet pack DiffUtils.slnx -c Release --no-build -o packages
@@ -97,7 +124,7 @@ jobs:
           printf 'one\n' > /tmp/a
           printf 'two\n' > /tmp/b
           set +e
-          dotnet src/DiffUtils.Cli/bin/Release/net9.0/diffutils.dll diff -u /tmp/a /tmp/b > /tmp/out
+          dotnet src/DiffUtils.Cli/bin/Release/net10.0/diffutils.dll diff -u /tmp/a /tmp/b > /tmp/out
           code=$?
           set -e
           test "$code" -eq 1
@@ -110,7 +137,7 @@ jobs:
 
       - uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: 9.0.x
+          dotnet-version: 10.0.x
 
       - name: Build
         run: dotnet build DiffUtils.slnx -c Release
@@ -123,14 +150,14 @@ jobs:
           printf 'one\n' > "$RUNNER_TEMP/a"
           printf 'two\n' > "$RUNNER_TEMP/b"
           set +e
-          src/DiffUtils.Cli/bin/Release/net9.0/diffutils diff -u "$RUNNER_TEMP/a" "$RUNNER_TEMP/b" > "$RUNNER_TEMP/out"
+          src/DiffUtils.Cli/bin/Release/net10.0/diffutils diff -u "$RUNNER_TEMP/a" "$RUNNER_TEMP/b" > "$RUNNER_TEMP/out"
           code=$?
           set -e
           cat "$RUNNER_TEMP/out"
           test "$code" -eq 1
           grep -q '^-one$' "$RUNNER_TEMP/out"
           grep -q '^+two$' "$RUNNER_TEMP/out"
-          src/DiffUtils.Cli/bin/Release/net9.0/cmp "$RUNNER_TEMP/a" "$RUNNER_TEMP/a"
+          src/DiffUtils.Cli/bin/Release/net10.0/cmp "$RUNNER_TEMP/a" "$RUNNER_TEMP/a"
 
   aot:
     runs-on: ubuntu-24.04
@@ -139,7 +166,7 @@ jobs:
 
       - uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: 9.0.x
+          dotnet-version: 10.0.x
 
       - name: NativeAOT prerequisites
         run: sudo apt-get update && sudo apt-get install -y clang zlib1g-dev
@@ -169,7 +196,7 @@ jobs:
 
       - uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: 9.0.x
+          dotnet-version: 10.0.x
 
       - name: Build this commit and its base
         env:
@@ -189,7 +216,9 @@ jobs:
 
       - name: Compare speed with the base
         run: |
-          python3 tests/perf/regress.py \
-            "$RUNNER_TEMP/base/src/DiffUtils.Cli/bin/Release/net9.0/diffutils" \
-            src/DiffUtils.Cli/bin/Release/net9.0/diffutils
+          base_exe=$(find "$RUNNER_TEMP/base/src/DiffUtils.Cli/bin/Release" -name diffutils -type f | head -n 1)
+          new_exe=$(find "$PWD/src/DiffUtils.Cli/bin/Release" -name diffutils -type f | head -n 1)
+          test -n "$base_exe"
+          test -n "$new_exe"
+          python3 tests/perf/regress.py "$base_exe" "$new_exe"
 

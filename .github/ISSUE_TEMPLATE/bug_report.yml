@@ -1,0 +1,56 @@
+name: Bug report
+description: Report a difference from GNU diffutils or another defect
+title: "[bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        A conformance bug is easiest to fix when the GNU output and ours are
+        shown side by side. Please run the same command with GNU diffutils 3.12
+        if you can.
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Package version, or the commit when running from source.
+      placeholder: 0.1.3.12
+    validations:
+      required: true
+  - type: input
+    id: platform
+    attributes:
+      label: Platform
+      description: Operating system, architecture, and .NET runtime or NativeAOT.
+      placeholder: Windows 11 x64, .NET 10
+    validations:
+      required: true
+  - type: textarea
+    id: command
+    attributes:
+      label: Command
+      description: The exact command line, or the API call.
+      render: shell
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected output
+      description: What GNU diffutils 3.12 prints, and its exit status.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual output
+      description: What this project prints, and its exit status.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: notes
+    attributes:
+      label: Additional context
+      description: Input files, locale, environment variables, or anything else that matters.

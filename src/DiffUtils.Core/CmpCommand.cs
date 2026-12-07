@@ -808,7 +808,8 @@ public static class CmpCommand
     private static string Oct(byte c) => Convert.ToString(c, 8).PadLeft(3);
 
     private static string Sprintc(byte c)
-    {        var sb = new StringBuilder(4);
+    {
+        var sb = new StringBuilder(4);
         if (c < 0x20 || c == 0x7f || c >= 0x80)
         {
             if (c >= 128)

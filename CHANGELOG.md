@@ -1,5 +1,31 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- `DiffUtils.Core` and `DiffUtils.Hosting` target `net8.0` and `net10.0`
+  instead of `net9.0`, which is out of support. The CLI, tests and conformance
+  harness target `net10.0`, and CI and release builds use the .NET 10 SDK.
+- The performance job finds the CLI executable by target framework instead of
+  a hard-coded path.
+
+### Added
+
+- SourceLink and embedded untracked sources, so a package's symbols step into
+  the commit it was built from.
+- Package validation in both libraries.
+- Unit tests for `cmp`, `diff3`, `sdiff`, the `DiffEngine` overloads, the
+  hosting API, `LocaleSettings`, `SystemFileSystem` and exclude patterns.
+  Line coverage rose from 40% to 50%, and CI enforces a 45% line / 40% branch
+  floor with a formatting check.
+- `SECURITY.md`, `CONTRIBUTING.md`, issue templates and Dependabot updates.
+
+### Fixed
+
+- `-x`/`-X` patterns accept backslash escapes and POSIX class names such as
+  `[[:digit:]]`, as GNU's `fnmatch` does.
+
 ## 0.1.3.12 - 2026-12-07
 
 First public release of diffutils.net, a 100% managed C# port of GNU

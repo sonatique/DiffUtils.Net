@@ -1,5 +1,10 @@
 # diffutils.net
 
+[![NuGet](https://img.shields.io/nuget/v/DiffUtils.Core.svg?label=DiffUtils.Core)](https://www.nuget.org/packages/DiffUtils.Core)
+[![NuGet](https://img.shields.io/nuget/v/DiffUtils.Hosting.svg?label=DiffUtils.Hosting)](https://www.nuget.org/packages/DiffUtils.Hosting)
+[![CI](https://github.com/sonatique/diffutils.net/actions/workflows/ci.yml/badge.svg)](https://github.com/sonatique/diffutils.net/actions/workflows/ci.yml)
+[![License: GPL-3.0-or-later](https://img.shields.io/badge/license-GPL--3.0--or--later-blue.svg)](LICENSE)
+
 A 100% managed C# port of GNU diffutils 3.12: `diff`, `cmp`, `diff3` and
 `sdiff`, targeting the output, diagnostics and exit codes of the reference
 implementation.
@@ -17,6 +22,8 @@ dotnet add package DiffUtils.Core --version 0.1.3.12
 dotnet add package DiffUtils.Hosting --version 0.1.3.12
 ```
 
+The libraries target `net8.0` and `net10.0`; the CLI targets `net10.0`.
+
 `DiffUtils.Core` contains the comparison engine and the four command APIs.
 `DiffUtils.Hosting` supplies the process file system, locale, clock and
 terminal settings. The `diff`, `cmp`, `diff3` and `sdiff` executables are
@@ -24,7 +31,7 @@ built or published from source.
 
 ## Requirements
 
-- .NET 9 SDK
+- .NET 10 SDK
 - For the conformance suite: GNU diffutils 3.12
   - Default oracle directory: `C:\Program Files\Git\usr\bin`
   - Override with `DIFFUTILS_ORACLE` (directory) and `DIFFUTILS_OURS`
@@ -39,7 +46,7 @@ dotnet build DiffUtils.slnx -c Release
 The build creates one executable plus the four tool shims:
 
 ```
-src\DiffUtils.Cli\bin\Release\net9.0\
+src\DiffUtils.Cli\bin\Release\net10.0\
     diffutils.exe
     diff.exe  cmp.exe  diff3.exe  sdiff.exe
     diffutils.dll  DiffUtils.Core.dll  DiffUtils.Hosting.dll
@@ -222,7 +229,8 @@ for the full policy reference.
   elsewhere), so exotic ordering and tailorings can differ from a particular
   libc.
 - On Windows, `/dev/null` is mapped as MSYS does; other MSYS special paths,
-  such as `/dev/stdin`, are not.
+  such as `/dev/stdin`, are not, and GNU's MSYS build also reports those paths
+  missing when it is started from a native shell.
 - `diff3`/`sdiff` always use the internal diff; `--diff-program` is accepted
   but not executed.
 - `cmp` treats a redirected Windows stdin as non-seekable, so overflowed skips
@@ -256,9 +264,10 @@ for the full policy reference.
   does.
 - `--from-file=-` and `--to-file=-` reuse the cached standard input for every
   operand instead of failing after the first comparison.
-- `-x`/`-X` patterns support `*`, `?`, ranges and case folding, but not
-  backslash escapes or POSIX class names such as `[[:alpha:]]`; `-X` files
-  are read as UTF-8.
+- `-x`/`-X` patterns support `*`, `?`, bracket expressions, backslash
+  escapes and `[:class:]` names, and match Unicode characters rather than
+  bytes; `-X` files are read as UTF-8. GNU matches file name bytes, so a
+  pattern can differ for names that are not valid in the locale's codeset.
 - `cmp -l` reads both inputs into memory; very large files need that much
   memory, where GNU streams them.
 - On Linux, .NET reads arguments and file names as UTF-8, so bytes that are
