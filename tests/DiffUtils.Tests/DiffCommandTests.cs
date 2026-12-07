@@ -362,6 +362,30 @@ public class DiffCommandTests
     }
 
     [Fact]
+    public void ExcludePatternsKeepAPriorMatchBeforeAnUnknownClass()
+    {
+        var fs = new MemoryFileSystem()
+            .File("/l/afile", "1\n").File("/r/afile", "2\n")
+            .File("/l/bfile", "1\n").File("/r/bfile", "2\n")
+            .File("/l/1file", "1\n").File("/r/1file", "2\n")
+            .File("/l/2file", "1\n").File("/r/2file", "2\n");
+
+        string letters = Run(fs, "-r", "-x", "[a[:foo:]]*", "/l", "/r").Out;
+        Assert.DoesNotContain("afile", letters);
+        Assert.Contains("bfile", letters);
+
+        string mixed = Run(fs, "-r", "-x", "[[:digit:]a[:foo:]]*", "/l", "/r").Out;
+        Assert.DoesNotContain("1file", mixed);
+        Assert.DoesNotContain("2file", mixed);
+        Assert.DoesNotContain("afile", mixed);
+        Assert.Contains("bfile", mixed);
+
+        string negated = Run(fs, "-r", "-x", "[!a[:foo:]]*", "/l", "/r").Out;
+        Assert.Contains("afile", negated);
+        Assert.Contains("bfile", negated);
+    }
+
+    [Fact]
     public void ExcludePatternsFoldCaseWithIgnoreFileNameCase()
     {
         var fs = new MemoryFileSystem()

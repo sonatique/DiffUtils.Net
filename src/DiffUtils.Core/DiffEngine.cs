@@ -815,10 +815,12 @@ public static class DiffEngine
                 int close = pattern.IndexOf(":]", k + 2, StringComparison.Ordinal);
                 if (close >= 0 && close <= end)
                 {
-                    // fnmatch fails the whole match on an unknown class name.
+                    // fnmatch stops parsing at an unknown class name. A
+                    // match already found still counts in a plain bracket;
+                    // a negated bracket matches nothing.
                     bool? inClass = ClassMatches(pattern[(k + 2)..close], c);
                     if (inClass is null)
-                        return false;
+                        return hit && !neg;
                     if (inClass.Value)
                         hit = true;
                     k = close + 2;

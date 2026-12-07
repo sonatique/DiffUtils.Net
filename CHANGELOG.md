@@ -34,8 +34,9 @@
   `[[:digit:]]`, as GNU's `fnmatch` does.
 - Bracket ranges in `-x`/`-X` patterns accept escaped endpoints, and a POSIX
   class name after a range hyphen is parsed the way `fnmatch` parses it.
-- A `-x`/`-X` pattern with an unknown class name such as `[[:foo:]]` matches
-  nothing, as with `fnmatch`.
+- A `-x`/`-X` pattern stops at an unknown class name such as `[[:foo:]]`,
+  as `fnmatch` does: an earlier match in the same bracket still counts, and a
+  negated bracket matches nothing.
 
 ## 0.1.3.12 - 2026-12-07
 
