@@ -2,8 +2,11 @@ name: CI
 
 on:
   push:
+    branches:
+      - "**"
   pull_request:
   workflow_dispatch:
+  workflow_call:
 
 jobs:
   windows:
@@ -128,6 +131,34 @@ jobs:
           grep -q '^-one$' "$RUNNER_TEMP/out"
           grep -q '^+two$' "$RUNNER_TEMP/out"
           src/DiffUtils.Cli/bin/Release/net9.0/cmp "$RUNNER_TEMP/a" "$RUNNER_TEMP/a"
+
+  aot:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 9.0.x
+
+      - name: NativeAOT prerequisites
+        run: sudo apt-get update && sudo apt-get install -y clang zlib1g-dev
+
+      - name: Publish NativeAOT
+        run: dotnet publish src/DiffUtils.Cli -c Release -r linux-x64 -p:PublishAot=true -p:StripSymbols=true -o aot
+
+      - name: Smoke test
+        run: |
+          printf 'one\n' > /tmp/a
+          printf 'two\n' > /tmp/b
+          set +e
+          ./aot/diffutils diff -u /tmp/a /tmp/b > /tmp/out
+          code=$?
+          set -e
+          test "$code" -eq 1
+          grep -q '^-one$' /tmp/out
+          grep -q '^+two$' /tmp/out
+          ./aot/cmp /tmp/a /tmp/a
 
   performance:
     runs-on: ubuntu-24.04

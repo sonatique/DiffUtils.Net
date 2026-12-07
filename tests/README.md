@@ -42,7 +42,7 @@ replace `/usr/bin/<tool>` and `<tool>.exe` in captured output.
 dotnet run --project tests\DiffUtils.Conformance -c Release
 ```
 
-The harness needs the same two environment variables. It runs 369 cases with
+The harness needs the same two environment variables. It runs 388 cases with
 per-case locales and reports stdout, stderr and exit-code differences. It
 fails when no case runs, for example when the oracle directory is wrong.
 

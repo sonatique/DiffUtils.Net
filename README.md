@@ -8,6 +8,20 @@ The comparison engine is a direct port of GNU diff's algorithm, not a
 line-based wrapper around another library. A conformance harness compares
 stdout, stderr and exit codes against a local GNU diffutils 3.12 oracle.
 
+## Install
+
+The libraries are published on NuGet. Install them with:
+
+```powershell
+dotnet add package DiffUtils.Core --version 0.1.3.12
+dotnet add package DiffUtils.Hosting --version 0.1.3.12
+```
+
+`DiffUtils.Core` contains the comparison engine and the four command APIs.
+`DiffUtils.Hosting` supplies the process file system, locale, clock and
+terminal settings. The `diff`, `cmp`, `diff3` and `sdiff` executables are
+built or published from source.
+
 ## Requirements
 
 - .NET 9 SDK
@@ -28,7 +42,7 @@ The build creates one executable plus the four tool shims:
 src\DiffUtils.Cli\bin\Release\net9.0\
     diffutils.exe
     diff.exe  cmp.exe  diff3.exe  sdiff.exe
-    diffutils.dll  DiffUtils.Core.dll
+    diffutils.dll  DiffUtils.Core.dll  DiffUtils.Hosting.dll
 ```
 
 All five executables are the same apphost; the program name selects the tool.
@@ -58,11 +72,12 @@ comparison at about 265 MB instead of 284 MB.
 
 Measured against GNU diffutils 3.12 on Windows, Release build:
 
-- large sparse comparisons: about 0.8× GNU wall time
-- 2M identical lines: about 0.9×
-- dense unified/normal output: about 0.6–0.7×
-- UTF-8 `-i/-w/-b` on large ASCII text: about 0.8–0.9×
-- small inputs: startup-bound; R2R or AOT bring them to roughly parity
+- large sparse comparisons: 0.74-0.80x GNU wall time
+- 2M identical lines: 0.80x
+- 200k-line `-u`: 0.92x
+- dense `-q`: 0.90x
+- recursive directory walks: 0.85-0.91x
+- small inputs: 0.88x; `--version` 0.78x
 
 `tests/perf/bench.py` reproduces these comparisons. Peak working set is
 comparable to GNU for large files; the fixed runtime baseline is lower with
@@ -70,8 +85,9 @@ the AOT profile.
 
 For other platforms, use `-r linux-x64` / `-r osx-arm64` and the same
 properties. Globalization is enabled, so non-Windows builds need ICU for
-locale-aware collation and character handling; the NativeAOT profile bundles
-what it needs.
+locale-aware collation and character handling; the Windows NativeAOT profile
+uses NLS and needs no ICU. CI publishes a Linux NativeAOT build and smoke
+tests it.
 
 ## Using DiffUtils.Core
 
@@ -156,9 +172,49 @@ dotnet run --project tests\DiffUtils.Conformance -c Debug
 `DiffUtils.Tests` runs Core against an in-memory file system and fixed clock,
 and checks the error texts of `DiffUtils.Hosting`; it needs no oracle.
 
-The harness runs 369 cases with per-case locales and normalizes the oracle's
+The harness runs 388 cases with per-case locales and normalizes the oracle's
 program names. The differential fuzzers, error-path matrices and performance
 benchmarks live under `tests/fuzz` and `tests/perf`; see `tests/README.md`.
+
+## Releasing
+
+The package version lives in `src/Directory.Build.props`; it is `0.1.3.12`
+for this release.
+Build and validate the packages with:
+
+```powershell
+dotnet build DiffUtils.slnx -c Release
+dotnet test tests\DiffUtils.Tests -c Release --no-build
+dotnet run --project tests\DiffUtils.Conformance -c Release --no-build
+dotnet pack DiffUtils.slnx -c Release --no-build -o artifacts
+```
+
+The release workflow publishes with NuGet Trusted Publishing: GitHub Actions
+issues a short-lived OIDC token and NuGet.org exchanges it for a one-hour API
+key, so no long-lived `NUGET_API_KEY` secret is stored. Before the first
+release:
+
+1. On nuget.org, open **Account > Trusted Publishing** and add a policy:
+   - Repository Owner: `sonatique`
+   - Repository: `diffutils.net`
+   - Workflow File: `release.yml`
+   - Environment: leave empty
+   If the policy asks for package scopes, allow new packages and new versions
+   matching `DiffUtils.*`.
+2. In GitHub, open **Settings > Secrets and variables > Actions > Variables**
+   and add `NUGET_USER` with your nuget.org profile name, not your email.
+   A secret with the same name also works.
+
+Pushing the tag `v0.1.3.12` then runs `.github/workflows/release.yml`. It
+first calls the full CI workflow (Windows, Linux, macOS, NativeAOT and
+performance). If that passes, it builds, packs and creates a GitHub release
+with the package artifacts. Only after that succeeds does the workflow request
+the one-hour key through GitHub OIDC and publish both packages and their
+symbols to NuGet. The workflow also uploads the `.nupkg` and `.snupkg` files
+as artifacts. Manual publishing would still need a separate API key; use the
+tag workflow instead. See the
+[Trusted Publishing documentation](https://learn.microsoft.com/nuget/nuget-org/trusted-publishing)
+for the full policy reference.
 
 ## Known limitations
 
@@ -182,8 +238,37 @@ benchmarks live under `tests/fuzz` and `tests/perf`; see `tests/README.md`.
   when it has one.
 - A locale is used from its name even if it is not installed; glibc falls back
   to C in that case.
+- Single-byte character-class data was probed from Cygwin; a few bytes, such
+  as non-breaking space in ISO-8859-1, can differ from glibc. Single-byte
+  encodings without probed data use an ASCII approximation for POSIX classes
+  in `-I`/`-F`.
+- Turkish single-byte locales use Unicode case mapping rather than glibc's
+  dotless-I mapping.
+- `-I`/`-F` patterns with back references or word anchors run on a
+  backtracking engine with a 2-second limit; GNU has no such limit.
+- Binary detection probes the first 64 KiB. GNU sizes the probe from the file
+  system block size (often 4 KiB on Linux), so a NUL later in that window can
+  be classified differently.
+- System.IO hides the error behind a failed stat, so permission-denied,
+  symlink-loop and ENOTDIR paths can be reported as missing; with `-N` they
+  can then be treated as empty files.
+- `diff3 -m` with `-` as the first file does not reopen standard input as GNU
+  does.
+- `--from-file=-` and `--to-file=-` reuse the cached standard input for every
+  operand instead of failing after the first comparison.
+- `-x`/`-X` patterns support `*`, `?`, ranges and case folding, but not
+  backslash escapes or POSIX class names such as `[[:alpha:]]`; `-X` files
+  are read as UTF-8.
+- `cmp -l` reads both inputs into memory; very large files need that much
+  memory, where GNU streams them.
 - On Linux, .NET reads arguments and file names as UTF-8, so bytes that are
   not valid UTF-8 in them are not kept.
+- `HostEnvironment.Settings()` selects NLS collation on Windows with a
+  process-wide switch; a host that has already initialized globalization
+  keeps ICU and can order names differently from the MSYS tools.
+- System.IO exposes no stat file type on Unix, so FIFOs, sockets and devices
+  are treated as regular files rather than as special files.
+- Hard links are not recognized as one file; every path is read separately.
 - Non-UTF-8 multibyte locales are supported for EUC-JP, CP932/Shift_JIS,
   GB2312, GBK, GB18030, EUC-KR and Big5. Invalid byte sequences are treated
   as one undecodable unit for display and hashing; GNU's exact behavior for
