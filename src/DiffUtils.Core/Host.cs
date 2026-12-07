@@ -1,3 +1,6 @@
+// Copyright (C) 2026 diffutils.net contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 namespace DiffUtils;
 
 /// <summary>The GNU build whose behavior is followed where builds differ.</summary>

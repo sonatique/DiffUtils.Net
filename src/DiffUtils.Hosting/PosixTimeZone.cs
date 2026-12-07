@@ -1,3 +1,7 @@
+// Copyright (C) Free Software Foundation, Inc. (ported from glibc)
+// Copyright (C) 2026 diffutils.net contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 namespace DiffUtils.Hosting;
 
 /// <summary>

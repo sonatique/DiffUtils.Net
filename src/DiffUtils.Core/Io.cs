@@ -1,4 +1,8 @@
-﻿using System.Buffers.Binary;
+﻿// Copyright (C) 1988-2025 Free Software Foundation, Inc.
+// Copyright (C) 2026 diffutils.net contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+using System.Buffers.Binary;
 using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Text;

@@ -1,3 +1,6 @@
+// Copyright (C) 2026 diffutils.net contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 namespace DiffUtils.Hosting;
 
 /// <summary>The file system of the machine, through System.IO.</summary>

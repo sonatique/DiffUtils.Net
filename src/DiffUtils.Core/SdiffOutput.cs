@@ -1,4 +1,8 @@
-﻿namespace DiffUtils;
+﻿// Copyright (C) 1988-2025 Free Software Foundation, Inc.
+// Copyright (C) 2026 diffutils.net contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+namespace DiffUtils;
 
 /// <summary>Port of GNU diff's side.c (sdiff -y output).</summary>
 internal static class SdiffOutput

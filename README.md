@@ -192,3 +192,7 @@ benchmarks live under `tests/fuzz` and `tests/perf`; see `tests/README.md`.
 ## License
 
 GPLv3 or later. See `LICENSE`.
+
+diffutils.net is a C# port of GNU diffutils 3.12, Copyright (C) 1988-2025
+Free Software Foundation, Inc. `NOTICE` lists this and the other third-party
+material.

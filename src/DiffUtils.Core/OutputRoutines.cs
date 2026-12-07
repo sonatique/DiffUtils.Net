@@ -1,4 +1,8 @@
-﻿using System.Runtime.CompilerServices;
+﻿// Copyright (C) 1988-2025 Free Software Foundation, Inc.
+// Copyright (C) 2026 diffutils.net contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+using System.Runtime.CompilerServices;
 
 namespace DiffUtils;
 

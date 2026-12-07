@@ -1,3 +1,6 @@
+// Copyright (C) 2026 diffutils.net contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 namespace DiffUtils;
 
 internal sealed class UsageException : Exception

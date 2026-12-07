@@ -1,3 +1,6 @@
+// Copyright (C) 2026 diffutils.net contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 namespace DiffUtils.Cli;
 
 /// <summary>Standard output whose write failures can be told apart from input errors.</summary>
