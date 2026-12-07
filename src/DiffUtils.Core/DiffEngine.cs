@@ -74,30 +74,78 @@ public static class DiffEngine
     public static int Diff2Streams(Stream input0, Stream input1, Stream output,
                                    Stream error, OutputStyle style = OutputStyle.Unified,
                                    HostSettings? settings = null)
+        => Diff2Streams(input0, input1, output, error,
+                        new CompareOptions { Style = style }, settings);
+
+    /// <summary>
+    /// Compare two streams with explicit options, writing diff output to
+    /// <paramref name="output"/> and diagnostics to <paramref name="error"/>.
+    /// Returns diff's exit code (0 same, 1 different, 2 trouble) without
+    /// throwing on trouble. Both inputs are read to the end first, and every
+    /// stream is left open. SETTINGS, when given, are used instead of
+    /// <see cref="Host.Settings"/>.
+    /// Throws <see cref="ArgumentOutOfRangeException"/> when
+    /// <see cref="CompareOptions.ContextLines"/> is negative, and
+    /// <see cref="ArgumentException"/> when an
+    /// <see cref="CompareOptions.IgnoreMatchingLines"/> pattern is invalid.
+    /// </summary>
+    public static int Diff2Streams(Stream input0, Stream input1, Stream output,
+                                   Stream error, CompareOptions options,
+                                   HostSettings? settings = null)
     {
         ArgumentNullException.ThrowIfNull(input0);
         ArgumentNullException.ThrowIfNull(input1);
         ArgumentNullException.ThrowIfNull(output);
         ArgumentNullException.ThrowIfNull(error);
+        ArgumentNullException.ThrowIfNull(options);
+        ArgumentNullException.ThrowIfNull(options.IgnoreMatchingLines);
+        if (options.ContextLines < 0)
+            throw new ArgumentOutOfRangeException(nameof(CompareOptions.ContextLines),
+                options.ContextLines, "Context lines cannot be negative.");
+        foreach (string pattern in options.IgnoreMatchingLines)
+            if (pattern is null)
+                throw new ArgumentException(
+                    "Ignore patterns cannot be null.", nameof(options));
 
         using IDisposable? scope = settings is null ? null : Host.Use(settings);
 
-        var options = new DiffOptions
+        var diffOptions = new DiffOptions
         {
-            Style = style,
-            Context = 3,
+            Style = options.Style,
+            Context = options.ContextLines,
+            Text = options.TreatAsText,
+            IgnoreCase = options.IgnoreCase,
+            IgnoreWhiteSpace = options.IgnoreAllSpace
+                ? WhiteSpace.AllSpace
+                : options.IgnoreSpaceChange ? WhiteSpace.SpaceChange : WhiteSpace.None,
+            IgnoreBlankLines = options.IgnoreBlankLines,
+            StripTrailingCr = options.StripTrailingCr,
             Tabsize = 8,
             Width = 130,
         };
-        options.Complete();
+        diffOptions.FileLabel[0] = options.OldLabel;
+        diffOptions.FileLabel[1] = options.NewLabel;
+        diffOptions.IgnoreRegexps = options.IgnoreMatchingLines.ToList();
+        diffOptions.Complete();
 
-        var session = new Session(options,
+        var session = new Session(diffOptions,
             new Output(output),
             new Output(error))
         {
             ProgramName = "diff",
             OutputIsPipe = true,
         };
+
+        foreach (string pattern in diffOptions.IgnoreRegexps)
+        {
+            try { session.IgnoreRegexes.Add(new GnuRegex(pattern)); }
+            catch (Exception ex)
+            {
+                throw new ArgumentException(
+                    $"Invalid ignore pattern {Quote.Shell(pattern)}: {ex.Message}",
+                    nameof(options), ex);
+            }
+        }
 
         int code = Diff2Files(session,
             StreamFile(input0, "stream 0", 1),

@@ -148,7 +148,27 @@ int status = DiffEngine.Diff2Streams(streamA, streamB, output);
 ```
 
 `Diff2Streams` reads both inputs fully (the algorithm needs them) but writes
-the diff incrementally. It leaves the caller's streams open.
+the diff incrementally. It leaves the caller's streams open. Pass a
+`CompareOptions` to choose the style, context length, text mode and the two
+labels for one call; the labels replace the default `stream 0` and `stream 1`
+names in headers and messages:
+
+```csharp
+int status = DiffEngine.Diff2Streams(streamA, streamB, output, errors,
+    new CompareOptions
+    {
+        Style = OutputStyle.Unified,
+        ContextLines = 1,
+        TreatAsText = true,
+        OldLabel = "before.txt",
+        NewLabel = "after.txt",
+    });
+```
+
+`IgnoreCase` (`-i`), `IgnoreAllSpace` (`-w`), `IgnoreSpaceChange` (`-b`),
+`IgnoreBlankLines` (`-B`), `IgnoreMatchingLines` (one `-I` per entry) and
+`StripTrailingCr` (`--strip-trailing-cr`) follow the corresponding flags.
+`IgnoreAllSpace` wins over `IgnoreSpaceChange`, as `-w` does.
 
 Each tool also runs as it does from the command line, with its arguments,
 exit status and messages, reading files through the configured file system:

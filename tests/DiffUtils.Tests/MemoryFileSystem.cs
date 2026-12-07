@@ -20,12 +20,15 @@ internal sealed class MemoryFileSystem : IFileSystem
     };
 
     public MemoryFileSystem File(string path, string text, DateTime? time = null)
+        => Bytes(path, System.Text.Encoding.UTF8.GetBytes(text), time);
+
+    public MemoryFileSystem Bytes(string path, byte[] data, DateTime? time = null)
     {
         Parent(path);
         _nodes[path] = new Node
         {
             Kind = FileKind.Regular,
-            Data = System.Text.Encoding.UTF8.GetBytes(text),
+            Data = data,
             Time = time ?? DateTime.UnixEpoch,
         };
         return this;

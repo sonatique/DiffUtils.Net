@@ -32,7 +32,8 @@ public static class HostEnvironment
             PosixlyCorrect = Environment.GetEnvironmentVariable("POSIXLY_CORRECT") != null,
             OutputIsTerminal = !Console.IsOutputRedirected,
             FileSystem = SystemFileSystem.Instance,
-            Collation = Collation(locale.Collate)?.GetStringComparer(CompareOptions.None),
+            Collation = Collation(locale.Collate)?.GetStringComparer(
+                System.Globalization.CompareOptions.None),
             Editor = Environment.GetEnvironmentVariable("EDITOR") ?? "ed",
             RunProgram = RunProgram,
         };

@@ -19,6 +19,10 @@
   hosting API, `LocaleSettings`, `SystemFileSystem` and exclude patterns.
   Line coverage rose from 40% to 50%, and CI enforces a 45% line / 40% branch
   floor with a formatting check.
+- `CompareOptions` and a `DiffEngine.Diff2Streams` overload that takes it, so
+  stream comparisons can set the context length, text mode, labels and the
+  `-i`, `-w`, `-b`, `-B`, `-I` and `--strip-trailing-cr` semantics. The
+  existing overload keeps its behavior.
 - `SECURITY.md`, `CONTRIBUTING.md`, issue templates and Dependabot updates.
 
 ### Fixed
