@@ -75,7 +75,7 @@ public static class DiffEngine
                                    Stream error, OutputStyle style = OutputStyle.Unified,
                                    HostSettings? settings = null)
         => Diff2Streams(input0, input1, output, error,
-                        new CompareOptions { Style = style }, settings);
+                        new StreamDiffOptions { Style = style }, settings);
 
     /// <summary>
     /// Compare two streams with explicit options, writing diff output to
@@ -85,12 +85,12 @@ public static class DiffEngine
     /// stream is left open. SETTINGS, when given, are used instead of
     /// <see cref="Host.Settings"/>.
     /// Throws <see cref="ArgumentOutOfRangeException"/> when
-    /// <see cref="CompareOptions.ContextLines"/> is negative, and
+    /// <see cref="StreamDiffOptions.ContextLines"/> is negative, and
     /// <see cref="ArgumentException"/> when an
-    /// <see cref="CompareOptions.IgnoreMatchingLines"/> pattern is invalid.
+    /// <see cref="StreamDiffOptions.IgnoreMatchingLines"/> pattern is invalid.
     /// </summary>
     public static int Diff2Streams(Stream input0, Stream input1, Stream output,
-                                   Stream error, CompareOptions options,
+                                   Stream error, StreamDiffOptions options,
                                    HostSettings? settings = null)
     {
         ArgumentNullException.ThrowIfNull(input0);
@@ -100,7 +100,7 @@ public static class DiffEngine
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(options.IgnoreMatchingLines);
         if (options.ContextLines < 0)
-            throw new ArgumentOutOfRangeException(nameof(CompareOptions.ContextLines),
+            throw new ArgumentOutOfRangeException(nameof(StreamDiffOptions.ContextLines),
                 options.ContextLines, "Context lines cannot be negative.");
         foreach (string pattern in options.IgnoreMatchingLines)
             if (pattern is null)
@@ -112,7 +112,9 @@ public static class DiffEngine
         var diffOptions = new DiffOptions
         {
             Style = options.Style,
-            Context = options.ContextLines,
+            Context = options.Style is OutputStyle.Context or OutputStyle.Unified
+                ? options.ContextLines
+                : 0,
             Text = options.TreatAsText,
             IgnoreCase = options.IgnoreCase,
             IgnoreWhiteSpace = options.IgnoreAllSpace
@@ -223,7 +225,7 @@ public static class DiffEngine
         var options = new DiffOptions
         {
             Style = style,
-            Context = 3,
+            Context = style is OutputStyle.Context or OutputStyle.Unified ? 3 : 0,
             Tabsize = 8,
             Width = 130,
         };
@@ -795,23 +797,8 @@ public static class DiffEngine
         int k = start + 1 + (neg ? 1 : 0);
         bool hit = false;
 
-        if (k < end && pattern[k] == ']')
-        {
-            if (Fold(']') == Fold(c))
-                hit = true;
-            k++;
-        }
-
         while (k < end)
         {
-            if (pattern[k] == '\\' && k + 1 < end)
-            {
-                if (Fold(pattern[k + 1]) == Fold(c))
-                    hit = true;
-                k += 2;
-                continue;
-            }
-
             if (pattern[k] == '[' && k + 1 < end && pattern[k + 1] == ':')
             {
                 int close = pattern.IndexOf(":]", k + 2, StringComparison.Ordinal);
@@ -824,20 +811,27 @@ public static class DiffEngine
                 }
             }
 
-            if (k + 2 < end && pattern[k + 1] == '-')
+            // A leading ']' is read here as a literal; either end of a range
+            // may be escaped, as in fnmatch.
+            char lo = ReadBracketChar(pattern, ref k, end);
+            char hi = lo;
+            if (k + 1 < end && pattern[k] == '-')
             {
-                if (Fold(pattern[k]) <= Fold(c) && Fold(c) <= Fold(pattern[k + 2]))
-                    hit = true;
-                k += 3;
-                continue;
+                k++;
+                hi = ReadBracketChar(pattern, ref k, end);
             }
-
-            if (Fold(pattern[k]) == Fold(c))
+            if (Fold(lo) <= Fold(c) && Fold(c) <= Fold(hi))
                 hit = true;
-            k++;
         }
 
         return hit != neg;
+    }
+
+    private static char ReadBracketChar(string pattern, ref int k, int end)
+    {
+        if (pattern[k] == '\\' && k + 1 < end)
+            k++;
+        return pattern[k++];
     }
 
     // The names fnmatch accepts in [:name:]; unknown names match nothing.

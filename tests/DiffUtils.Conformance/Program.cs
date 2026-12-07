@@ -101,14 +101,11 @@ public static class Program
         {
             foreach (string candidateConfig in new[] { config, "Release", "Debug" })
             {
-                foreach (string tfm in new[] { "net10.0", "net9.0", "net8.0" })
-                {
-                    string candidate = Path.Combine(
-                        dir, "src", "DiffUtils.Cli", "bin", candidateConfig, tfm,
-                        Exe("diffutils"));
-                    if (File.Exists(candidate))
-                        return candidate;
-                }
+                string candidate = Path.Combine(
+                    dir, "src", "DiffUtils.Cli", "bin", candidateConfig, "net10.0",
+                    Exe("diffutils"));
+                if (File.Exists(candidate))
+                    return candidate;
             }
             dir = Path.GetDirectoryName(dir.TrimEnd(Path.DirectorySeparatorChar));
         }

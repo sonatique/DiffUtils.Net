@@ -2,29 +2,29 @@ const DiffUtils.DiffEngine.Different = 1 -> int
 const DiffUtils.DiffEngine.Success = 0 -> int
 const DiffUtils.DiffEngine.Trouble = 2 -> int
 DiffUtils.CmpCommand
-DiffUtils.CompareOptions
-DiffUtils.CompareOptions.ContextLines.get -> int
-DiffUtils.CompareOptions.ContextLines.init -> void
-DiffUtils.CompareOptions.IgnoreAllSpace.get -> bool
-DiffUtils.CompareOptions.IgnoreAllSpace.init -> void
-DiffUtils.CompareOptions.IgnoreBlankLines.get -> bool
-DiffUtils.CompareOptions.IgnoreBlankLines.init -> void
-DiffUtils.CompareOptions.IgnoreCase.get -> bool
-DiffUtils.CompareOptions.IgnoreCase.init -> void
-DiffUtils.CompareOptions.IgnoreMatchingLines.get -> System.Collections.Generic.IReadOnlyList<string!>!
-DiffUtils.CompareOptions.IgnoreMatchingLines.init -> void
-DiffUtils.CompareOptions.IgnoreSpaceChange.get -> bool
-DiffUtils.CompareOptions.IgnoreSpaceChange.init -> void
-DiffUtils.CompareOptions.NewLabel.get -> string?
-DiffUtils.CompareOptions.NewLabel.init -> void
-DiffUtils.CompareOptions.OldLabel.get -> string?
-DiffUtils.CompareOptions.OldLabel.init -> void
-DiffUtils.CompareOptions.StripTrailingCr.get -> bool
-DiffUtils.CompareOptions.StripTrailingCr.init -> void
-DiffUtils.CompareOptions.Style.get -> DiffUtils.OutputStyle
-DiffUtils.CompareOptions.Style.init -> void
-DiffUtils.CompareOptions.TreatAsText.get -> bool
-DiffUtils.CompareOptions.TreatAsText.init -> void
+DiffUtils.StreamDiffOptions
+DiffUtils.StreamDiffOptions.ContextLines.get -> int
+DiffUtils.StreamDiffOptions.ContextLines.init -> void
+DiffUtils.StreamDiffOptions.IgnoreAllSpace.get -> bool
+DiffUtils.StreamDiffOptions.IgnoreAllSpace.init -> void
+DiffUtils.StreamDiffOptions.IgnoreBlankLines.get -> bool
+DiffUtils.StreamDiffOptions.IgnoreBlankLines.init -> void
+DiffUtils.StreamDiffOptions.IgnoreCase.get -> bool
+DiffUtils.StreamDiffOptions.IgnoreCase.init -> void
+DiffUtils.StreamDiffOptions.IgnoreMatchingLines.get -> System.Collections.Generic.IReadOnlyList<string!>!
+DiffUtils.StreamDiffOptions.IgnoreMatchingLines.init -> void
+DiffUtils.StreamDiffOptions.IgnoreSpaceChange.get -> bool
+DiffUtils.StreamDiffOptions.IgnoreSpaceChange.init -> void
+DiffUtils.StreamDiffOptions.NewLabel.get -> string?
+DiffUtils.StreamDiffOptions.NewLabel.init -> void
+DiffUtils.StreamDiffOptions.OldLabel.get -> string?
+DiffUtils.StreamDiffOptions.OldLabel.init -> void
+DiffUtils.StreamDiffOptions.StripTrailingCr.get -> bool
+DiffUtils.StreamDiffOptions.StripTrailingCr.init -> void
+DiffUtils.StreamDiffOptions.Style.get -> DiffUtils.OutputStyle
+DiffUtils.StreamDiffOptions.Style.init -> void
+DiffUtils.StreamDiffOptions.TreatAsText.get -> bool
+DiffUtils.StreamDiffOptions.TreatAsText.init -> void
 DiffUtils.Diff3Command
 DiffUtils.DiffCommand
 DiffUtils.DiffEngine
@@ -143,7 +143,7 @@ static DiffUtils.DiffCommand.Run(string! programName, string![]! args, System.IO
 static DiffUtils.DiffEngine.Diff2Files(string! path0, string! path1, DiffUtils.OutputStyle style = DiffUtils.OutputStyle.Unified, DiffUtils.HostSettings? settings = null) -> string!
 static DiffUtils.DiffEngine.Diff2Files(string! path0, string! path1, DiffUtils.OutputStyle style, out int exitCode, out string! errors, DiffUtils.HostSettings? settings = null) -> string!
 static DiffUtils.DiffEngine.Diff2Streams(System.IO.Stream! input0, System.IO.Stream! input1, System.IO.Stream! output, DiffUtils.OutputStyle style = DiffUtils.OutputStyle.Unified, DiffUtils.HostSettings? settings = null) -> int
-static DiffUtils.DiffEngine.Diff2Streams(System.IO.Stream! input0, System.IO.Stream! input1, System.IO.Stream! output, System.IO.Stream! error, DiffUtils.CompareOptions! options, DiffUtils.HostSettings? settings = null) -> int
+static DiffUtils.DiffEngine.Diff2Streams(System.IO.Stream! input0, System.IO.Stream! input1, System.IO.Stream! output, System.IO.Stream! error, DiffUtils.StreamDiffOptions! options, DiffUtils.HostSettings? settings = null) -> int
 static DiffUtils.DiffEngine.Diff2Streams(System.IO.Stream! input0, System.IO.Stream! input1, System.IO.Stream! output, System.IO.Stream! error, DiffUtils.OutputStyle style = DiffUtils.OutputStyle.Unified, DiffUtils.HostSettings? settings = null) -> int
 static DiffUtils.FileError.NotFound.get -> DiffUtils.FileError!
 static DiffUtils.FileError.OutOfMemory.get -> DiffUtils.FileError!

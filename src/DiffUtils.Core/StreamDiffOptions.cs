@@ -4,9 +4,9 @@
 namespace DiffUtils;
 
 /// <summary>
-/// Options for <see cref="DiffEngine.Diff2Streams(Stream,Stream,Stream,Stream,CompareOptions,HostSettings?)"/>.
+/// Options for <see cref="DiffEngine.Diff2Streams(Stream,Stream,Stream,Stream,StreamDiffOptions,HostSettings?)"/>.
 /// </summary>
-public sealed record CompareOptions
+public sealed record StreamDiffOptions
 {
     /// <summary>The output format. The default is unified.</summary>
     public OutputStyle Style { get; init; } = OutputStyle.Unified;

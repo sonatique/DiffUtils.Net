@@ -6,7 +6,7 @@ public class StreamCompareTests
 {
     private static readonly DateTime Time = new(2024, 7, 1, 12, 34, 56, DateTimeKind.Utc);
 
-    private static readonly CompareOptions CommandLineEquivalents = new()
+    private static readonly StreamDiffOptions CommandLineEquivalents = new()
     {
         Style = OutputStyle.Unified,
         ContextLines = 0,
@@ -43,7 +43,7 @@ public class StreamCompareTests
     }
 
     private static (int Code, byte[] Out, byte[] Err) RunStream(
-        byte[] a, byte[] b, CompareOptions options)
+        byte[] a, byte[] b, StreamDiffOptions options)
     {
         using var input0 = new MemoryStream(a);
         using var input1 = new MemoryStream(b);
@@ -54,7 +54,7 @@ public class StreamCompareTests
     }
 
     private static void AssertMatchesCommand(byte[] a, byte[] b,
-                                             CompareOptions options, params string[] args)
+                                             StreamDiffOptions options, params string[] args)
     {
         var expected = RunCommand(a, b, [.. args, "--label", "x", "--label", "x", "/a", "/b"]);
         var actual = RunStream(a, b, options with { OldLabel = "x", NewLabel = "x" });
@@ -79,7 +79,7 @@ public class StreamCompareTests
         var a = "a\nb\nc\nd\ne\n"u8.ToArray();
         var b = "a\nb\nC\nd\ne\n"u8.ToArray();
 
-        var zero = new CompareOptions
+        var zero = new StreamDiffOptions
         {
             ContextLines = 0,
             TreatAsText = true,
@@ -89,7 +89,7 @@ public class StreamCompareTests
         AssertSame(RunCommand(a, b, "-u0", "-a", "--label", "x", "--label", "x", "/a", "/b"),
                    RunStream(a, b, zero));
 
-        var one = new CompareOptions
+        var one = new StreamDiffOptions
         {
             ContextLines = 1,
             TreatAsText = true,
@@ -103,17 +103,17 @@ public class StreamCompareTests
     [Fact]
     public void IgnoreCaseMatchesTheCommandLine()
         => AssertMatchesCommand("abc\n"u8.ToArray(), "ABC\n"u8.ToArray(),
-                                new CompareOptions { IgnoreCase = true }, "-i");
+                                new StreamDiffOptions { IgnoreCase = true }, "-i");
 
     [Fact]
     public void IgnoreAllSpaceMatchesTheCommandLine()
         => AssertMatchesCommand("a b c\n"u8.ToArray(), "abc\n"u8.ToArray(),
-                                new CompareOptions { IgnoreAllSpace = true }, "-w");
+                                new StreamDiffOptions { IgnoreAllSpace = true }, "-w");
 
     [Fact]
     public void IgnoreAllSpaceWinsOverIgnoreSpaceChange()
         => AssertMatchesCommand("a b c\n"u8.ToArray(), "abc\n"u8.ToArray(),
-                                new CompareOptions
+                                new StreamDiffOptions
                                 {
                                     IgnoreAllSpace = true,
                                     IgnoreSpaceChange = true,
@@ -123,30 +123,30 @@ public class StreamCompareTests
     [Fact]
     public void IgnoreSpaceChangeMatchesTheCommandLine()
         => AssertMatchesCommand("a  b\n"u8.ToArray(), "a b\n"u8.ToArray(),
-                                new CompareOptions { IgnoreSpaceChange = true }, "-b");
+                                new StreamDiffOptions { IgnoreSpaceChange = true }, "-b");
 
     [Fact]
     public void IgnoreBlankLinesMatchesTheCommandLine()
         => AssertMatchesCommand("a\n\nb\n"u8.ToArray(), "a\nb\n"u8.ToArray(),
-                                new CompareOptions { IgnoreBlankLines = true }, "-B");
+                                new StreamDiffOptions { IgnoreBlankLines = true }, "-B");
 
     [Fact]
     public void IgnoreMatchingLinesMatchesTheCommandLine()
         => AssertMatchesCommand("# one\nkeep\n"u8.ToArray(), "# two\nkeep\n"u8.ToArray(),
-                                new CompareOptions { IgnoreMatchingLines = ["^#"] },
+                                new StreamDiffOptions { IgnoreMatchingLines = ["^#"] },
                                 "-I", "^#");
 
     [Fact]
     public void IgnoreMatchingLinesAcceptsSeveralPatterns()
         => AssertMatchesCommand("# one\n// two\nkeep\n"u8.ToArray(),
                                 "# other\n// other\nkeep\n"u8.ToArray(),
-                                new CompareOptions { IgnoreMatchingLines = ["^#", "^//"] },
+                                new StreamDiffOptions { IgnoreMatchingLines = ["^#", "^//"] },
                                 "-I", "^#", "-I", "^//");
 
     [Fact]
     public void StripTrailingCrMatchesTheCommandLine()
         => AssertMatchesCommand("a\r\nb\r\n"u8.ToArray(), "a\nb\n"u8.ToArray(),
-                                new CompareOptions { StripTrailingCr = true },
+                                new StreamDiffOptions { StripTrailingCr = true },
                                 "--strip-trailing-cr");
 
     [Fact]
@@ -157,7 +157,7 @@ public class StreamCompareTests
         using var output = new MemoryStream();
         using var errors = new MemoryStream();
 
-        var options = new CompareOptions { IgnoreMatchingLines = ["["] };
+        var options = new StreamDiffOptions { IgnoreMatchingLines = ["["] };
 
         var error = Assert.Throws<ArgumentException>(
             () => DiffEngine.Diff2Streams(input0, input1, output, errors, options));
@@ -172,7 +172,7 @@ public class StreamCompareTests
         using var output = new MemoryStream();
         using var errors = new MemoryStream();
 
-        var options = new CompareOptions { ContextLines = -1 };
+        var options = new StreamDiffOptions { ContextLines = -1 };
 
         Assert.Throws<ArgumentOutOfRangeException>(
             () => DiffEngine.Diff2Streams(input0, input1, output, errors, options));
@@ -184,13 +184,13 @@ public class StreamCompareTests
         using var stream = new MemoryStream();
 
         Assert.Throws<ArgumentNullException>(
-            () => DiffEngine.Diff2Streams(null!, stream, stream, stream, new CompareOptions()));
+            () => DiffEngine.Diff2Streams(null!, stream, stream, stream, new StreamDiffOptions()));
         Assert.Throws<ArgumentNullException>(
-            () => DiffEngine.Diff2Streams(stream, null!, stream, stream, new CompareOptions()));
+            () => DiffEngine.Diff2Streams(stream, null!, stream, stream, new StreamDiffOptions()));
         Assert.Throws<ArgumentNullException>(
-            () => DiffEngine.Diff2Streams(stream, stream, null!, stream, new CompareOptions()));
+            () => DiffEngine.Diff2Streams(stream, stream, null!, stream, new StreamDiffOptions()));
         Assert.Throws<ArgumentNullException>(
-            () => DiffEngine.Diff2Streams(stream, stream, stream, null!, new CompareOptions()));
+            () => DiffEngine.Diff2Streams(stream, stream, stream, null!, new StreamDiffOptions()));
         Assert.Throws<ArgumentNullException>(
             () => DiffEngine.Diff2Streams(stream, stream, stream, stream, null!));
     }
@@ -200,7 +200,7 @@ public class StreamCompareTests
     {
         var (code, output, errors) =
             RunStream("a\0b\n"u8.ToArray(), "a\0c\n"u8.ToArray(),
-                      new CompareOptions { OldLabel = "left.txt", NewLabel = "right.txt" });
+                      new StreamDiffOptions { OldLabel = "left.txt", NewLabel = "right.txt" });
 
         Assert.Equal(1, code);
         Assert.Equal("Binary files left.txt and right.txt differ\n", Encoding.UTF8.GetString(output));
@@ -212,7 +212,7 @@ public class StreamCompareTests
     {
         var (code, output, _) =
             RunStream("a\0b\n"u8.ToArray(), "a\0c\n"u8.ToArray(),
-                      new CompareOptions { TreatAsText = true, OldLabel = "x", NewLabel = "x" });
+                      new StreamDiffOptions { TreatAsText = true, OldLabel = "x", NewLabel = "x" });
 
         Assert.Equal(1, code);
         Assert.Contains("@@ -1 +1 @@\n", Encoding.UTF8.GetString(output));
@@ -236,7 +236,7 @@ public class StreamCompareTests
         using var newOutput = new MemoryStream();
         using var newErrors = new MemoryStream();
         int newCode = DiffEngine.Diff2Streams(newInput0, newInput1, newOutput, newErrors,
-                                              new CompareOptions { Style = OutputStyle.Normal });
+                                              new StreamDiffOptions { Style = OutputStyle.Normal });
 
         Assert.Equal(1, oldCode);
         Assert.Equal(oldCode, newCode);
@@ -253,7 +253,7 @@ public class StreamCompareTests
         using var errors = new MemoryStream();
 
         int code = DiffEngine.Diff2Streams(input0, input1, output, errors,
-                                           new CompareOptions { OldLabel = "x", NewLabel = "x" });
+                                           new StreamDiffOptions { OldLabel = "x", NewLabel = "x" });
 
         Assert.Equal(0, code);
         Assert.Equal(input0.Length, input0.Position);

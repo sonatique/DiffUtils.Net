@@ -305,6 +305,10 @@ public class DiffCommandTests
         Assert.Contains("axb", Run(fs, "-r", "-x", "a\\*b", "/l", "/r").Out);
         Assert.Contains("keep.txt", Run(fs, "-r", "-x", "[[:digit:]]*", "/l", "/r").Out);
         Assert.DoesNotContain("keep.txt", Run(fs, "-r", "-x", "[!0-9]*", "/l", "/r").Out);
+
+        string escapedRange = Run(fs, "-r", "-x", "[\\j-l]*", "/l", "/r").Out;
+        Assert.DoesNotContain("keep.txt", escapedRange);
+        Assert.Contains("axb", escapedRange);
     }
 
     [Fact]

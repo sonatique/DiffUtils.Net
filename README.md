@@ -149,13 +149,13 @@ int status = DiffEngine.Diff2Streams(streamA, streamB, output);
 
 `Diff2Streams` reads both inputs fully (the algorithm needs them) but writes
 the diff incrementally. It leaves the caller's streams open. Pass a
-`CompareOptions` to choose the style, context length, text mode and the two
+`StreamDiffOptions` to choose the style, context length, text mode and the two
 labels for one call; the labels replace the default `stream 0` and `stream 1`
 names in headers and messages:
 
 ```csharp
 int status = DiffEngine.Diff2Streams(streamA, streamB, output, errors,
-    new CompareOptions
+    new StreamDiffOptions
     {
         Style = OutputStyle.Unified,
         ContextLines = 1,
