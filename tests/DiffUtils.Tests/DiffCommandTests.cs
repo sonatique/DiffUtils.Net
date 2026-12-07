@@ -346,6 +346,21 @@ public class DiffCommandTests
         Assert.Contains("1file", output);
     }
 
+    [Theory]
+    [InlineData("[[:foo:]a]*")]
+    [InlineData("[![:foo:]]*")]
+    public void ExcludePatternsWithAnUnknownClassMatchNothing(string pattern)
+    {
+        var fs = new MemoryFileSystem()
+            .File("/l/afile", "1\n").File("/r/afile", "2\n")
+            .File("/l/bfile", "1\n").File("/r/bfile", "2\n");
+
+        string output = Run(fs, "-r", "-x", pattern, "/l", "/r").Out;
+
+        Assert.Contains("afile", output);
+        Assert.Contains("bfile", output);
+    }
+
     [Fact]
     public void ExcludePatternsFoldCaseWithIgnoreFileNameCase()
     {

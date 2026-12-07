@@ -815,7 +815,11 @@ public static class DiffEngine
                 int close = pattern.IndexOf(":]", k + 2, StringComparison.Ordinal);
                 if (close >= 0 && close <= end)
                 {
-                    if (ClassMatches(pattern[(k + 2)..close], c))
+                    // fnmatch fails the whole match on an unknown class name.
+                    bool? inClass = ClassMatches(pattern[(k + 2)..close], c);
+                    if (inClass is null)
+                        return false;
+                    if (inClass.Value)
                         hit = true;
                     k = close + 2;
                     continue;
@@ -845,10 +849,10 @@ public static class DiffEngine
         return pattern[k++];
     }
 
-    // The names fnmatch accepts in [:name:]; unknown names match nothing.
+    // The names fnmatch accepts in [:name:]; null for an unknown name.
     // FNM_CASEFOLD folds literal characters but not class tests, so
     // --ignore-file-name-case leaves [[:lower:]] and [[:upper:]] exact.
-    private static bool ClassMatches(string name, char c)
+    private static bool? ClassMatches(string name, char c)
     {
         return name switch
         {
@@ -864,7 +868,7 @@ public static class DiffEngine
             "space" => char.IsWhiteSpace(c),
             "upper" => char.IsUpper(c),
             "xdigit" => char.IsAsciiHexDigit(c),
-            _ => false,
+            _ => null,
         };
     }
 
