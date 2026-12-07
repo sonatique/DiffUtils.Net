@@ -759,7 +759,9 @@ public static class DiffEngine
 
     // Index of the ']' that closes the bracket expression starting at START,
     // or -1. A ']' first in the list, escaped characters and [:class:] names
-    // do not close it.
+    // do not close it. The scan follows fnmatch's item parsing: a range reads
+    // its high endpoint even when that endpoint is '[', so a class name after
+    // a range hyphen does not get special treatment.
     private static int FindBracketEnd(string pattern, int start)
     {
         int k = start + 1;
@@ -767,24 +769,33 @@ public static class DiffEngine
             k++;
         if (k < pattern.Length && pattern[k] == ']')
             k++;
-        for (; k < pattern.Length; k++)
+
+        while (k < pattern.Length)
         {
-            if (pattern[k] == '\\' && k + 1 < pattern.Length)
-            {
-                k++;
-                continue;
-            }
+            if (pattern[k] == ']')
+                return k;
+
             if (pattern[k] == '[' && k + 1 < pattern.Length && pattern[k + 1] == ':')
             {
                 int close = pattern.IndexOf(":]", k + 2, StringComparison.Ordinal);
                 if (close >= 0)
                 {
-                    k = close + 1;
+                    k = close + 2;
                     continue;
                 }
             }
-            if (pattern[k] == ']')
-                return k;
+
+            if (pattern[k] == '\\' && k + 1 < pattern.Length)
+                k++;
+            k++;
+
+            if (k + 1 < pattern.Length && pattern[k] == '-' && pattern[k + 1] != ']')
+            {
+                k++;
+                if (pattern[k] == '\\' && k + 1 < pattern.Length)
+                    k++;
+                k++;
+            }
         }
         return -1;
     }

@@ -311,6 +311,41 @@ public class DiffCommandTests
         Assert.Contains("axb", escapedRange);
     }
 
+    [Theory]
+    [InlineData("[\\j-l]*")]
+    [InlineData("[j-\\l]*")]
+    [InlineData("[\\j-\\l]*")]
+    public void ExcludePatternsSupportEscapedRangeEndpoints(string pattern)
+    {
+        var fs = new MemoryFileSystem()
+            .File("/l/jfile", "1\n").File("/r/jfile", "2\n")
+            .File("/l/kfile", "1\n").File("/r/kfile", "2\n")
+            .File("/l/lfile", "1\n").File("/r/lfile", "2\n")
+            .File("/l/mfile", "1\n").File("/r/mfile", "2\n");
+
+        string output = Run(fs, "-r", "-x", pattern, "/l", "/r").Out;
+
+        Assert.DoesNotContain("jfile", output);
+        Assert.DoesNotContain("kfile", output);
+        Assert.DoesNotContain("lfile", output);
+        Assert.Contains("mfile", output);
+    }
+
+    [Fact]
+    public void ExcludePatternsFollowFnmatchForAClassAfterARangeHyphen()
+    {
+        var fs = new MemoryFileSystem()
+            .File("/l/]file", "1\n").File("/r/]file", "2\n")
+            .File("/l/1file", "1\n").File("/r/1file", "2\n");
+
+        string output = Run(fs, "-r", "-x", "[a-[:digit:]]*", "/l", "/r").Out;
+
+        // fnmatch reads '[' as the range endpoint, so the first ']' closes
+        // the bracket and this pattern does not match a leading ']'.
+        Assert.Contains("]file", output);
+        Assert.Contains("1file", output);
+    }
+
     [Fact]
     public void ExcludePatternsFoldCaseWithIgnoreFileNameCase()
     {

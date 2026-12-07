@@ -5,10 +5,13 @@
 ### Changed
 
 - `DiffUtils.Core` and `DiffUtils.Hosting` target `net8.0` and `net10.0`
-  instead of `net9.0`, which is out of support. The CLI, tests and conformance
-  harness target `net10.0`, and CI and release builds use the .NET 10 SDK.
+  instead of `net9.0`, which is out of support. The CLI and conformance
+  harness target `net10.0`, the unit tests run on `net8.0` and `net10.0`, and
+  CI and release builds use the .NET 10 SDK.
 - The performance job finds the CLI executable by target framework instead of
   a hard-coded path.
+- The conformance harness and fuzzers only run the `net10.0` CLI, so a stale
+  build from another target framework is never tested.
 
 ### Added
 
@@ -29,6 +32,8 @@
 
 - `-x`/`-X` patterns accept backslash escapes and POSIX class names such as
   `[[:digit:]]`, as GNU's `fnmatch` does.
+- Bracket ranges in `-x`/`-X` patterns accept escaped endpoints, and a POSIX
+  class name after a range hyphen is parsed the way `fnmatch` parses it.
 
 ## 0.1.3.12 - 2026-12-07
 
