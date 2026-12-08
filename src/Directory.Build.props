@@ -1,10 +1,10 @@
 <Project>
   <PropertyGroup>
     <Version>0.2.1.32</Version>
-    <Authors>diffutils.net contributors</Authors>
+    <Authors>DiffUtils.Net contributors</Authors>
     <PackageLicenseExpression>GPL-3.0-or-later</PackageLicenseExpression>
-    <PackageProjectUrl>https://github.com/sonatique/diffutils.net</PackageProjectUrl>
-    <RepositoryUrl>https://github.com/sonatique/diffutils.net</RepositoryUrl>
+    <PackageProjectUrl>https://github.com/sonatique/DiffUtils.Net</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/sonatique/DiffUtils.Net</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
     <PackageTags>diff;cmp;diff3;sdiff;patch;gnu;diffutils</PackageTags>
     <PackageReleaseNotes>Managed port of GNU diffutils 3.12. This release targets .NET 8 and .NET 10, adds StreamDiffOptions for stream comparisons, SourceLink, package validation and coverage and formatting gates, and tightens -x/-X fnmatch behavior. See CHANGELOG.md.</PackageReleaseNotes>

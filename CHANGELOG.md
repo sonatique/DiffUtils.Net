@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- Rename the project and repository to `DiffUtils.Net`; package IDs are
+  unchanged.
+
 ## 0.2.1.32 - 2026-12-08
 
 Second public release. The libraries target .NET 8 and .NET 10, stream
@@ -52,7 +59,7 @@ GNU `fnmatch` for escapes, classes and bracket ranges.
 
 ## 0.1.3.12 - 2026-12-07
 
-First public release of diffutils.net, a 100% managed C# port of GNU
+First public release of DiffUtils.Net, a 100% managed C# port of GNU
 diffutils 3.12. It supersedes the previously unlisted packages.
 
 ### Added

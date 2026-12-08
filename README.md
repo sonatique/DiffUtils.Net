@@ -1,8 +1,8 @@
-# diffutils.net
+# DiffUtils.Net
 
 [![NuGet](https://img.shields.io/nuget/v/DiffUtils.Core.svg?label=DiffUtils.Core)](https://www.nuget.org/packages/DiffUtils.Core)
 [![NuGet](https://img.shields.io/nuget/v/DiffUtils.Hosting.svg?label=DiffUtils.Hosting)](https://www.nuget.org/packages/DiffUtils.Hosting)
-[![CI](https://github.com/sonatique/diffutils.net/actions/workflows/ci.yml/badge.svg)](https://github.com/sonatique/diffutils.net/actions/workflows/ci.yml)
+[![CI](https://github.com/sonatique/DiffUtils.Net/actions/workflows/ci.yml/badge.svg)](https://github.com/sonatique/DiffUtils.Net/actions/workflows/ci.yml)
 [![License: GPL-3.0-or-later](https://img.shields.io/badge/license-GPL--3.0--or--later-blue.svg)](LICENSE)
 
 A 100% managed C# port of GNU diffutils 3.12: `diff`, `cmp`, `diff3` and
@@ -223,7 +223,7 @@ make sure the following are configured:
 
 1. On nuget.org, open **Account > Trusted Publishing** and add a policy:
    - Repository Owner: `sonatique`
-   - Repository: `diffutils.net`
+   - Repository: `DiffUtils.Net`
    - Workflow File: `release.yml`
    - Environment: leave empty
    If the policy asks for package scopes, allow new packages and new versions
@@ -307,6 +307,6 @@ for the full policy reference.
 
 GPLv3 or later. See `LICENSE`.
 
-diffutils.net is a C# port of GNU diffutils 3.12, Copyright (C) 1988-2025
+DiffUtils.Net is a C# port of GNU diffutils 3.12, Copyright (C) 1988-2025
 Free Software Foundation, Inc. `NOTICE` lists this and the other third-party
 material.

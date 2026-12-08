@@ -1,6 +1,6 @@
 # Differential tests
 
-These scripts compare `diffutils.net` against a GNU diffutils tree. They are
+These scripts compare `DiffUtils.Net` against a GNU diffutils tree. They are
 the same harnesses used while developing the port.
 
 ## Environment
