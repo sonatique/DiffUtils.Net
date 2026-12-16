@@ -99,6 +99,32 @@ public class DiffCommandTests
         Assert.Equal((0, "Files /a and /b are identical\n", ""), Run(same, "-s", "/a", "/b"));
     }
 
+    [Fact]
+    public void BriefComparesSizesWithoutReadingUnderGlibc()
+    {
+        var denied = new FileError(FileErrorKind.PermissionDenied, "Permission denied");
+        MemoryFileSystem Unreadable() => Changed().FailOpen("/a", denied).FailOpen("/b", denied);
+
+        Assert.Equal((1, "Files /a and /b differ\n", ""), Run(Unreadable(), "-q", "/a", "/b"));
+        Assert.Equal(2, Run(Unreadable(), "-q", "-i", "/a", "/b").Code);
+
+        using var output = new MemoryStream();
+        using var errors = new MemoryStream();
+        var msys = Settings(Unreadable()) with { Flavor = Flavor.Msys };
+        Assert.Equal(2, DiffCommand.Run("diff", ["-q", "/a", "/b"], output, errors, msys));
+        output.SetLength(0);
+        Assert.Equal(1, DiffCommand.Run("diff", ["-q", "--binary", "/a", "/b"], output, errors, msys));
+        Assert.Equal("Files /a and /b differ\n", Encoding.UTF8.GetString(output.ToArray()));
+    }
+
+    [Fact]
+    public void BriefEdScriptIgnoresMissingNewlineUnderGlibc()
+    {
+        var fs = new MemoryFileSystem().File("/a", "one\ntwo").File("/b", "one\nTWO");
+
+        Assert.Equal((1, "Files /a and /b differ\n", ""), Run(fs, "-q", "-e", "/a", "/b"));
+    }
+
     [Theory]
     [InlineData("-i", "A\n", "a\n")]
     [InlineData("-w", "a b\n", "ab\n")]
