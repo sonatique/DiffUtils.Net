@@ -7,6 +7,14 @@
 - Rename the project and repository to `DiffUtils.Net`; package IDs are
   unchanged.
 
+### Fixed
+
+- `diff -q` under the glibc flavor treats files as binary without
+  `--binary`, as GNU does on POSIX hosts: regular files of different sizes
+  are reported without being read, and same-size files are compared as
+  bytes instead of line by line. `-q` with `-e` or `-f` no longer reports a
+  missing final newline.
+
 ## 0.2.1.32 - 2026-12-08
 
 Second public release. The libraries target .NET 8 and .NET 10, stream

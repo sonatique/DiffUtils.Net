@@ -152,7 +152,9 @@ internal sealed class DiffOptions
               || (GroupFormat[0] == "%=" && string.IsNullOrEmpty(LineFormat[0]))
             : Style != OutputStyle.Sdiff || SuppressCommonLines;
 
-        FilesCanBeTreatedAsBinary = Brief && Binary
+        // GNU reads in binary mode unless the platform has a text mode.
+        bool binary = Binary || Host.Settings.Flavor == Flavor.Glibc;
+        FilesCanBeTreatedAsBinary = Brief && binary
             && !(IgnoreBlankLines || IgnoreCase || StripTrailingCr
                  || IgnoreRegexps.Count != 0 || IgnoreWhiteSpace != WhiteSpace.None);
     }
