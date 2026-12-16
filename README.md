@@ -18,8 +18,8 @@ stdout, stderr and exit codes against a local GNU diffutils 3.12 oracle.
 The libraries are published on NuGet. Install them with:
 
 ```powershell
-dotnet add package DiffUtils.Core --version 0.2.1.32
-dotnet add package DiffUtils.Hosting --version 0.2.1.32
+dotnet add package DiffUtils.Core --version 0.3.1.32
+dotnet add package DiffUtils.Hosting --version 0.3.1.32
 ```
 
 The libraries target `net8.0` and `net10.0`; the CLI targets `net10.0`.
@@ -205,7 +205,7 @@ benchmarks live under `tests/fuzz` and `tests/perf`; see `tests/README.md`.
 
 ## Releasing
 
-The package version lives in `src/Directory.Build.props`; it is `0.2.1.32`
+The package version lives in `src/Directory.Build.props`; it is `0.3.1.32`
 for this release.
 Build and validate the packages with:
 
@@ -232,7 +232,7 @@ make sure the following are configured:
    and add `NUGET_USER` with your nuget.org profile name, not your email.
    A secret with the same name also works.
 
-Pushing the tag `v0.2.1.32` then runs `.github/workflows/release.yml`. It
+Pushing the tag `v0.3.1.32` then runs `.github/workflows/release.yml`. It
 first calls the full CI workflow (Windows, Linux, macOS, NativeAOT and
 performance). If that passes, it builds, packs and creates a GitHub release
 with the package artifacts. Only after that succeeds does the workflow request
