@@ -1,6 +1,9 @@
 # Changelog
 
-## Unreleased
+## 0.3.1.32 - 2026-12-16
+
+Third public release. The project is renamed to `DiffUtils.Net`, and
+`diff -q` under the glibc flavor compares files as GNU does on POSIX hosts.
 
 ### Changed
 
@@ -14,6 +17,14 @@
   are reported without being read, and same-size files are compared as
   bytes instead of line by line. `-q` with `-e` or `-f` no longer reports a
   missing final newline.
+
+### Validation
+
+- 178 unit tests on `net8.0` and on `net10.0`.
+- 388 conformance cases against GNU diffutils 3.12.
+- Differential fuzzers for `diff`, `cmp`, `diff3`, `sdiff`, directories,
+  pagination, UTF-8 and multibyte locales.
+- 50.3% line and 46.0% branch coverage.
 
 ## 0.2.1.32 - 2026-12-08
 

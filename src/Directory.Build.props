@@ -1,13 +1,13 @@
 <Project>
   <PropertyGroup>
-    <Version>0.2.1.32</Version>
+    <Version>0.3.1.32</Version>
     <Authors>DiffUtils.Net contributors</Authors>
     <PackageLicenseExpression>GPL-3.0-or-later</PackageLicenseExpression>
     <PackageProjectUrl>https://github.com/sonatique/DiffUtils.Net</PackageProjectUrl>
     <RepositoryUrl>https://github.com/sonatique/DiffUtils.Net</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
     <PackageTags>diff;cmp;diff3;sdiff;patch;gnu;diffutils</PackageTags>
-    <PackageReleaseNotes>Managed port of GNU diffutils 3.12. This release targets .NET 8 and .NET 10, adds StreamDiffOptions for stream comparisons, SourceLink, package validation and coverage and formatting gates, and tightens -x/-X fnmatch behavior. See CHANGELOG.md.</PackageReleaseNotes>
+    <PackageReleaseNotes>Managed port of GNU diffutils 3.12. This release renames the project to DiffUtils.Net and makes diff -q under the glibc flavor compare files as binary, as GNU does on POSIX hosts: files of different sizes are reported without being read. See CHANGELOG.md.</PackageReleaseNotes>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <PublishRepositoryUrl>true</PublishRepositoryUrl>
